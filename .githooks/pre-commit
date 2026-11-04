@@ -1,0 +1,8 @@
+#!/bin/sh
+# 書き起こしや分析データのコミットを止める
+bad=$(git diff --cached --name-only --diff-filter=ACR | grep -Ei '(\.vtt$|\.txt$|(^|/)coding[^/]*\.json$|(^|/)data/|(^|/)samples/|\.env)' )
+if [ -n "$bad" ]; then
+  echo "コミット中止：実データらしきファイルが含まれています" >&2
+  echo "$bad" >&2
+  exit 1
+fi

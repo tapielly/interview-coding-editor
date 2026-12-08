@@ -1,5 +1,7 @@
 # インタビュー・コーディングエディタ
 
+**▶ エディタを開く：https://tapielly.github.io/interview-coding-editor/** （Chrome / Edge）
+
 質的研究（テーマ分析）のための、1人用のインタビュー・コーディングエディタ。仕様書 v0 に基づく最初の実装。
 
 ## 使い方

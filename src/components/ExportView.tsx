@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { collectQuotes, interviewToDigestMarkdown, quotesToCsv, quotesToMarkdown } from '../lib/exporters'
+import { themeReportMarkdown } from '../lib/themes'
 import { exportJsonSafe, importJson } from '../lib/json'
 import { downloadText, readFileAsText } from '../lib/download'
 
@@ -25,10 +26,12 @@ export function ExportView() {
 
   return (
     <div className="page">
+      <button disabled={!doc.themes.length} onClick={() => downloadText('themes.md', themeReportMarkdown(doc), 'text/markdown;charset=utf-8')}>テーマ別レポート（Markdown）</button>
+      <p className="help">個別に追加・除外した抜粋を反映します。</p>
       <h2>引用集</h2>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
         <button className={'small' + (mode === 'code' ? ' primary' : '')} onClick={() => { setMode('code'); setSel(new Set()) }}>コードで選ぶ</button>
-        <button className={'small' + (mode === 'theme' ? ' primary' : '')} onClick={() => { setMode('theme'); setSel(new Set()) }}>Theme で選ぶ</button>
+        <button className={'small' + (mode === 'theme' ? ' primary' : '')} onClick={() => { setMode('theme'); setSel(new Set()) }}>テーマで選ぶ（構成コード）</button>
         <label className="help"><input type="checkbox" checked={withCand} onChange={(e) => setWithCand(e.target.checked)} /> 候補も含める</label>
         <span style={{ flex: 1 }} />
         <span className="help">{rows.length} 件</span>
@@ -48,7 +51,7 @@ export function ExportView() {
           {doc.interviews.map((iv) => <option key={iv.id} value={iv.id}>{iv.code} {iv.name}</option>)}
         </select>
         <button className="small" disabled={!digest} onClick={() => downloadText(`digest_${doc.interviews.find((i) => i.id === digestIv)?.code ?? 'x'}.md`, digest, 'text/markdown;charset=utf-8')}>Markdown</button>
-        <span className="help">星付き→ユニーク／確定タグ→裏付け／候補のみ→保留</span>
+        <span className="help">★付き／確定タグあり／候補のみ</span>
       </div>
       {digest && <pre>{digest}</pre>}
 
@@ -66,7 +69,7 @@ export function ExportView() {
           }} />
         </label>
       </div>
-      <div className="help" style={{ marginTop: 4 }}>インタビュー {doc.interviews.length}・発話 {doc.utterances.length}・コード {doc.codes.length}・タグ {doc.tags.length}・Theme {doc.themes.length}・メモ {doc.memos.length}（API キーは含めません）</div>
+      <div className="help" style={{ marginTop: 4 }}>インタビュー {doc.interviews.length}・発話 {doc.utterances.length}・コード {doc.codes.length}・タグ {doc.tags.length}・テーマ {doc.themes.length}・メモ {doc.memos.length}（API キーは含めません）</div>
     </div>
   )
 }

@@ -73,7 +73,7 @@ export function quotesToCsv(rows: QuoteRow[]): string {
   return [head, ...body].join('\n') + '\n'
 }
 
-// 発言集 PDF 用：ユニーク（星付き）／裏付け（確定タグあり）／保留（候補のみ）
+// 発言集 PDF 用：★付き／確定タグあり／候補のみ
 export function interviewToDigestMarkdown(doc: Doc, interview_id: string): string {
   const iv = doc.interviews.find((i) => i.id === interview_id)
   if (!iv) return ''
@@ -97,15 +97,15 @@ export function interviewToDigestMarkdown(doc: Doc, interview_id: string): strin
     lines.push('', '## メモ', '')
     for (const m of memos) lines.push(`- ${m.text}`)
   }
-  lines.push('', '## ユニークな発言（星付き）', '')
+  lines.push('', '## ★付き', '')
   for (const u of utts) if (u.starred) lines.push(fmt(u) + (codeList(u, 'confirmed') ? ' ' + codeList(u, 'confirmed') : ''))
-  lines.push('', '## 裏付け（確定タグのある発言）', '')
+  lines.push('', '## 確定タグあり', '')
   for (const u of utts) {
     if (u.starred) continue
     const c = codeList(u, 'confirmed')
     if (c) lines.push(fmt(u) + ' ' + c)
   }
-  lines.push('', '## 保留（候補タグのみ）', '')
+  lines.push('', '## 候補のみ', '')
   for (const u of utts) {
     const hasConfirmed = (tagsOf.get(u.id) ?? []).some((t) => t.status === 'confirmed')
     const c = codeList(u, 'candidate')

@@ -8,11 +8,15 @@ import { MatrixView } from './components/MatrixView'
 import { ExportView } from './components/ExportView'
 import { SettingsView } from './components/SettingsView'
 import { SyncBar } from './components/SyncBar'
+import { ThemesView } from './components/ThemesView'
+import { JournalView } from './components/JournalView'
 
 const VIEWS = [
   ['transcript', '書き起こし'],
   ['codebook', 'コードブック'],
+  ['themes', 'テーマ'],
   ['matrix', '横断'],
+  ['journal', '前提・日誌'],
   ['export', '書き出し'],
   ['settings', '設定・AI'],
 ] as const
@@ -108,7 +112,9 @@ export default function App() {
       <div className="main">
         {ui.view === 'transcript' && (<><InterviewList /><TranscriptView /><CodebookPanel /></>)}
         {ui.view === 'codebook' && <CodebookView />}
+        {ui.view === 'themes' && <ThemesView />}
         {ui.view === 'matrix' && <MatrixView />}
+        {ui.view === 'journal' && <JournalView />}
         {ui.view === 'export' && <ExportView />}
         {ui.view === 'settings' && <SettingsView />}
       </div>

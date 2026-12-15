@@ -10,6 +10,11 @@ export interface Interview {
   attrs: Record<string, string> // 所属・参加回数・発表有無・同行者・懇親会・外伝 など
   source_file: string
   created_at: string
+  source_mtime?: number // 取り込み元ファイルの更新時刻（フォルダ取り込みのとき）
+  read_through?: boolean // コーディング前に通読した
+  audio_checked?: boolean // 音声と照合した
+  audio_file?: string // 対応する音声ファイル名
+  case_note?: string // その人の語り全体についての分析メモ
 }
 
 export interface Utterance {
@@ -25,26 +30,10 @@ export interface Utterance {
   hidden: boolean // 相槌などを非表示にする（削除はしない）
 }
 
-export type CodeGroup =
-  | '学習'
-  | '識別・準備'
-  | '接触'
-  | '相互理解・再接触'
-  | '着手'
-  | '設計への批評'
-  | '謎解きの外'
-  | 'その他'
-
-export const CODE_GROUPS: CodeGroup[] = [
-  '学習',
-  '識別・準備',
-  '接触',
-  '相互理解・再接触',
-  '着手',
-  '設計への批評',
-  '謎解きの外',
-  'その他',
-]
+// コードのグループは自由な文字列。並びと色は Settings.groups / group_colors が持つ
+export type CodeGroup = string
+export const DEFAULT_GROUP = '未分類'
+export const GROUP_PALETTE = ['#2f80ed', '#27ae60', '#eb5757', '#f2994a', '#9b51e0', '#219653', '#00a3a3', '#b8860b', '#c2185b', '#828282']
 
 export interface Code {
   id: string
@@ -70,6 +59,7 @@ export interface Tag {
   origin: TagOrigin
   status: TagStatus
   created_at: string
+  group_id?: string // 複数の発話にまたがる1つの抜粋を成すタグ同士が共有する ID
 }
 
 export interface Theme {
@@ -77,9 +67,55 @@ export interface Theme {
   label: string
   member_code_ids: string[]
   rationale: string
+  // ---- テーマ定義カード（Braun & Clarke 段階5）。どれも空でよい ----
+  concept?: string // 中心となる概念（central organizing concept）
+  definition?: string // 2文ほどの説明
+  includes?: string // 何であるか
+  excludes?: string // 何でないか
+  rq_contribution?: string // RQ への答えにどう貢献するか
+  parent_id?: string | null // サブテーマのときの親テーマ
+  status?: 'candidate' | 'theme' // 候補か、定義まで済んだテーマか
 }
 
+// 抜粋（＝タグ）単位でのテーマへの所属。コードの所属とは別に、1件ずつ上書きできる
+export type ExtractRole = '' | 'support' | 'tension'
+export interface ThemeExtract {
+  id: string // `${theme_id}:${tag_id}`
+  theme_id: string
+  tag_id: string
+  include: boolean | null // null＝コードの所属に従う／true＝個別に足す／false＝このテーマからは外す
+  role: ExtractRole // support＝テーマを支える／tension＝反例・緊張・逸脱
+  note: string
+}
+
+// 分析日誌（手書き）と変更履歴（自動）
+export interface JournalEntry {
+  id: string
+  created_at: string
+  kind: 'journal' | 'log'
+  text: string
+  ref?: string // 自動記録の対象（code:xxx / theme:xxx など）
+  action?: string // 自動記録の種類（create / rename / delete / group など）
+}
+
+// 分析の前提（6つの決定と3種類の問い）。キーは PREMISE_FIELDS を参照
+export type Premises = Record<string, string>
+export const PREMISE_FIELDS: Array<{ key: string; label: string; hint: string }> = [
+  { key: 'rq', label: '研究全体の問い（RQ）', hint: '分析を進めるうちに洗練されてよい' },
+  { key: 'interview_questions', label: '参加者に尋ねた質問', hint: 'これをそのままテーマ名にしない' },
+  { key: 'coding_questions', label: 'コーディングと分析を導く問い', hint: 'データに向かうときに自分が立てる問い' },
+  { key: 'ta_type', label: 'どの TA を使うか', hint: 'reflexive / codebook / coding reliability と、その理由' },
+  { key: 'theme_criteria', label: '何をテーマと数えるか', hint: '出現の多さと keyness。どの単位で数え、数に何を意味させるか' },
+  { key: 'scope', label: '全体の記述か、一側面の詳細か', hint: '' },
+  { key: 'orientation', label: '帰納と理論をどう混ぜるか', hint: '二者択一にしない' },
+  { key: 'level', label: 'semantic と latent をどう混ぜるか', hint: '二者択一にしない' },
+  { key: 'epistemology', label: '認識論', hint: '語りを経験の報告として扱うのか、社会的に作られたものとして扱うのか' },
+  { key: 'positionality', label: '自分の立場と前提', hint: '研究者の主観性は資源。自分がこのデータをどう読みがちか' },
+]
+
 export type MemoTarget = 'interview' | 'utterance' | 'code' | 'theme'
+// reading＝最初の読み／alt＝別の読み／premise＝そう読んだ自分の前提
+export type MemoKind = '' | 'reading' | 'alt' | 'premise'
 
 export interface Memo {
   id: string
@@ -87,6 +123,7 @@ export interface Memo {
   target_id: string
   text: string
   created_at: string
+  kind?: MemoKind
 }
 
 export type ClaimMark = '○' | '△' | '×' | '—' | ''
@@ -105,6 +142,9 @@ export interface Settings {
   ai_model: string
   typo_model: string // 誤字修正の提案に使うモデル
   merge_consecutive: boolean
+  groups: string[] // コードのグループの並び
+  group_colors: Record<string, string>
+  interviewer_pattern: string // 聞き手の話者名に含まれる語（正規表現、| 区切り可）
 }
 
 export interface Doc {
@@ -115,6 +155,9 @@ export interface Doc {
   themes: Theme[]
   memos: Memo[]
   claims: ClaimCell[]
+  theme_extracts: ThemeExtract[]
+  journal: JournalEntry[]
+  premises: Premises
   settings: Settings
 }
 
@@ -124,6 +167,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ai_model: 'claude-opus-5-5',
   typo_model: 'claude-fable-5-1',
   merge_consecutive: true,
+  groups: [DEFAULT_GROUP],
+  group_colors: {},
+  interviewer_pattern: '',
 }
 
 export function emptyDoc(): Doc {
@@ -135,7 +181,10 @@ export function emptyDoc(): Doc {
     themes: [],
     memos: [],
     claims: [],
-    settings: { ...DEFAULT_SETTINGS },
+    theme_extracts: [],
+    journal: [],
+    premises: {},
+    settings: { ...DEFAULT_SETTINGS, groups: [...DEFAULT_SETTINGS.groups], group_colors: {} },
   }
 }
 
@@ -147,4 +196,27 @@ export function newId(prefix = 'x'): string {
 
 export function nowIso(): string {
   return new Date().toISOString()
+}
+
+// グループの並び：設定にあるもの → コードにだけ現れるもの
+export function groupsOf(doc: Pick<Doc, 'codes' | 'settings'>): string[] {
+  const out = [...(doc.settings.groups ?? [])]
+  for (const c of doc.codes) if (!out.includes(c.group)) out.push(c.group)
+  if (out.length === 0) out.push(DEFAULT_GROUP)
+  return out
+}
+export function groupColor(doc: Pick<Doc, 'codes' | 'settings'>, group: string): string {
+  const set = doc.settings.group_colors?.[group]
+  if (set) return set
+  const i = Math.max(0, groupsOf(doc).indexOf(group))
+  return GROUP_PALETTE[i % GROUP_PALETTE.length]
+}
+
+// 聞き手かどうかを話者名から判定する
+export function isInterviewerName(name: string, pattern: string): boolean {
+  const p = (pattern || '').trim()
+  if (p) {
+    try { if (new RegExp(p, 'i').test(name)) return true } catch { if (name.toLowerCase().includes(p.toLowerCase())) return true }
+  }
+  return /interviewer|聞き手|インタビュア/i.test(name)
 }

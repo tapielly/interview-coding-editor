@@ -176,3 +176,13 @@ table.matrix select { padding: 1px 2px; }
 
 .help { color: var(--fg-2); font-size: 12px; }
 .empty { color: var(--fg-2); padding: 24px; text-align: center; }
+
+/* ---- グループ見出し・その場でのコード作成 ---- */
+.group-head { display: flex; align-items: center; gap: 6px; }
+.group-head input[type=color] { width: 18px; height: 18px; padding: 0; border: none; background: none; }
+.group-head .name { cursor: text; }
+.group-head button { opacity: .35; }
+.group-head:hover button { opacity: 1; }
+.quick-create { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
+.quick-create button { overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
+.quick-create select { flex: 1; min-width: 0; }

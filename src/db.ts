@@ -1,6 +1,6 @@
 // ===== IndexedDB（Dexie）保存層 =====
 import Dexie, { Table } from 'dexie'
-import { ClaimCell, Code, Doc, Interview, Memo, Settings, Tag, Theme, Utterance, DEFAULT_SETTINGS, emptyDoc } from './types'
+import { ClaimCell, Code, Doc, Interview, JournalEntry, Memo, Premises, Settings, Tag, Theme, ThemeExtract, Utterance, DEFAULT_SETTINGS, emptyDoc } from './types'
 
 export class CodingDb extends Dexie {
   interviews!: Table<Interview, string>
@@ -10,6 +10,8 @@ export class CodingDb extends Dexie {
   themes!: Table<Theme, string>
   memos!: Table<Memo, string>
   claims!: Table<ClaimCell, string>
+  theme_extracts!: Table<ThemeExtract, string>
+  journal!: Table<JournalEntry, string>
   kv!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'interview-coding-editor') {
@@ -24,16 +26,20 @@ export class CodingDb extends Dexie {
       claims: 'id, theme_id, interview_id',
       kv: 'key',
     })
+    this.version(2).stores({
+      theme_extracts: 'id, theme_id, tag_id',
+      journal: 'id, created_at',
+    })
   }
 }
 
-export type TableName = 'interviews' | 'utterances' | 'codes' | 'tags' | 'themes' | 'memos' | 'claims'
-export const TABLE_NAMES: TableName[] = ['interviews', 'utterances', 'codes', 'tags', 'themes', 'memos', 'claims']
+export type TableName = 'interviews' | 'utterances' | 'codes' | 'tags' | 'themes' | 'memos' | 'claims' | 'theme_extracts' | 'journal'
+export const TABLE_NAMES: TableName[] = ['interviews', 'utterances', 'codes', 'tags', 'themes', 'memos', 'claims', 'theme_extracts', 'journal']
 
 export async function loadDoc(db: CodingDb): Promise<Doc | null> {
   const marker = await db.kv.get('initialized')
   if (!marker) return null
-  const [interviews, utterances, codes, tags, themes, memos, claims, settings] = await Promise.all([
+  const [interviews, utterances, codes, tags, themes, memos, claims, settings, theme_extracts, journal, premises] = await Promise.all([
     db.interviews.toArray(),
     db.utterances.toArray().then((us) => us.map((u) => ({ ...u, hidden: u.hidden ?? false }))),
     db.codes.toArray(),
@@ -42,6 +48,9 @@ export async function loadDoc(db: CodingDb): Promise<Doc | null> {
     db.memos.toArray(),
     db.claims.toArray(),
     db.kv.get('settings'),
+    db.theme_extracts.toArray(),
+    db.journal.toArray(),
+    db.kv.get('premises'),
   ])
   const d = emptyDoc()
   return {
@@ -53,6 +62,9 @@ export async function loadDoc(db: CodingDb): Promise<Doc | null> {
     themes,
     memos,
     claims,
+    theme_extracts,
+    journal: journal.sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    premises: (premises?.value as Premises) ?? {},
     settings: { ...DEFAULT_SETTINGS, ...((settings?.value as Partial<Settings>) ?? {}) },
   }
 }
@@ -65,7 +77,10 @@ export async function saveTables(db: CodingDb, doc: Doc, dirty: Set<TableName | 
       await db[t].clear()
       await (db[t] as Table<unknown, string>).bulkAdd(doc[t] as unknown[])
     }
-    if (dirty.has('settings')) await db.kv.put({ key: 'settings', value: doc.settings })
+    if (dirty.has('settings')) {
+      await db.kv.put({ key: 'settings', value: doc.settings })
+      await db.kv.put({ key: 'premises', value: doc.premises })
+    }
     await db.kv.put({ key: 'initialized', value: true })
   })
 }

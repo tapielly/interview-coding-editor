@@ -26,8 +26,13 @@ export function importJson(src: string): Doc {
     themes: d.themes ?? base.themes,
     memos: d.memos ?? base.memos,
     claims: d.claims ?? base.claims,
+    theme_extracts: d.theme_extracts ?? base.theme_extracts,
+    journal: d.journal ?? base.journal,
+    premises: d.premises ?? base.premises,
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
   }
+  if (!Array.isArray(doc.settings.groups) || doc.settings.groups.length === 0) doc.settings.groups = [...DEFAULT_SETTINGS.groups]
+  if (!doc.settings.group_colors) doc.settings.group_colors = {}
   // API キーはバックアップに含めない方が安全なので読み込み時も持ち越さない
   doc.settings.api_key = ''
   for (const u of doc.utterances) {

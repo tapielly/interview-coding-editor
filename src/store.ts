@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { CodingDb, TableName, loadDoc, saveTables } from './db'
 import { buildInitialCodebook } from './lib/codebook'
 import {
-  ClaimCell, ClaimMark, Code, Doc, Interview, Memo, MemoTarget, Settings, Tag, Theme, Utterance,
-  emptyDoc, newId, nowIso,
+  ClaimCell, ClaimMark, Code, DEFAULT_GROUP, Doc, ExtractRole, Interview, JournalEntry, Memo, MemoKind, MemoTarget, Settings, Tag, Theme, ThemeExtract, Utterance,
+  emptyDoc, groupColor, isInterviewerName, newId, nowIso,
 } from './types'
 import { RawUtterance, groupConsecutive } from './lib/parse'
 import { adjustSpan } from './lib/spans'
@@ -12,7 +12,9 @@ import { adjustSpan } from './lib/spans'
 type Listener = () => void
 
 interface UiState {
-  view: 'transcript' | 'codebook' | 'matrix' | 'export' | 'settings'
+  view: 'transcript' | 'codebook' | 'themes' | 'matrix' | 'journal' | 'export' | 'settings'
+  selected_theme_id: string | null
+  reading_mode: boolean // コード・ハイライト・候補を隠して読み直す
   current_interview_id: string | null
   current_utterance_id: string | null
   selected_code_id: string | null
@@ -22,7 +24,21 @@ interface UiState {
   saving: boolean
 }
 
-const MUTABLE_KEYS: Array<TableName | 'settings'> = ['interviews', 'utterances', 'codes', 'tags', 'themes', 'memos', 'claims', 'settings']
+const MUTABLE_KEYS: Array<TableName | 'settings'> = ['interviews', 'utterances', 'codes', 'tags', 'themes', 'memos', 'claims', 'theme_extracts', 'journal', 'settings']
+
+// 変更履歴（自動記録）を1件足す。同じ対象・同じ種類の記録が直前60秒以内にあれば、それを書き換える（1文字ごとの記録を避ける）
+export function withLog(d: Doc, ref: string, action: string, text: string): Doc {
+  const last = d.journal[d.journal.length - 1]
+  const now = Date.now()
+  if (last && last.kind === 'log' && last.ref === ref && last.action === action && now - Date.parse(last.created_at) < 60000) {
+    const head = last.text.split(' → ')[0]
+    const tail = text.split(' → ')[1]
+    const merged = tail !== undefined && last.text.includes(' → ') ? `${head} → ${tail}` : text
+    return { ...d, journal: [...d.journal.slice(0, -1), { ...last, text: merged }] }
+  }
+  const e: JournalEntry = { id: newId('log'), created_at: new Date(now).toISOString(), kind: 'log', text, ref, action }
+  return { ...d, journal: [...d.journal, e] }
+}
 
 export class Store {
   doc: Doc = emptyDoc()
@@ -31,6 +47,8 @@ export class Store {
     current_interview_id: null,
     current_utterance_id: null,
     selected_code_id: null,
+    selected_theme_id: null,
+    reading_mode: false,
     filter: 'all',
     search: '',
     loaded: false,
@@ -134,6 +152,7 @@ export class Store {
 
   private markDirty(next: Doc, prev: Doc) {
     for (const k of MUTABLE_KEYS) if (next[k] !== prev[k]) this.dirty.add(k)
+    if (next.premises !== prev.premises) this.dirty.add('settings')
   }
   private scheduleSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer)
@@ -182,7 +201,7 @@ export class Store {
         start_time: r.start_time,
         speaker_raw: r.speaker,
         speaker: m?.name ?? r.speaker,
-        role: m?.role ?? '語り手',
+        role: m?.role ?? (isInterviewerName(r.speaker, this.doc.settings.interviewer_pattern) ? '聞き手' : '語り手'),
         text: r.text,
         starred: false,
         hidden: false,
@@ -196,6 +215,58 @@ export class Store {
     }))
     this.setUi({ current_interview_id: id, current_utterance_id: utts[0]?.id ?? null })
     return id
+  }
+  // 取り込み元の書き起こしが更新されたとき、付けたタグを保ったまま本文を取り込み直す。
+  // 時刻＋話者が同じ発話を同じものとみなす。消えた発話でも、タグ・メモ・★があるものは残す。
+  resyncInterview(id: string, raws: RawUtterance[], source_mtime?: number): { changed: number; added: number; removed: number; kept: number } {
+    const stat = { changed: 0, added: 0, removed: 0, kept: 0 }
+    this.apply((d) => {
+      const old = d.utterances.filter((u) => u.interview_id === id).sort((a, b) => a.index - b.index)
+      const key = (t: string, sp: string) => t + '|' + sp
+      const pool = new Map<string, Utterance[]>()
+      for (const u of old) { const k = key(u.start_time, u.speaker_raw); pool.set(k, [...(pool.get(k) ?? []), u]) }
+      const byText = new Map<string, Utterance[]>()
+      for (const u of old) byText.set(u.text, [...(byText.get(u.text) ?? []), u])
+      const used = new Set<string>()
+      let tags = d.tags
+      const take = (list?: Utterance[]) => list?.find((u) => !used.has(u.id))
+      const next: Utterance[] = raws.map((r) => {
+        const hit = take(pool.get(key(r.start_time, r.speaker))) ?? take(byText.get(r.text))
+        if (hit) {
+          used.add(hit.id)
+          if (hit.text !== r.text) {
+            stat.changed += 1
+            tags = tags.map((t) => (t.utterance_id === hit.id && t.span ? { ...t, span: adjustSpan(t.span, hit.text, r.text) } : t))
+          }
+          const m = d.settings.speaker_map[r.speaker]
+          return { ...hit, start_time: r.start_time, speaker_raw: r.speaker, speaker: m?.name ?? r.speaker, role: m?.role ?? (isInterviewerName(r.speaker, d.settings.interviewer_pattern) ? '聞き手' : '語り手'), text: r.text }
+        }
+        stat.added += 1
+        const m = d.settings.speaker_map[r.speaker]
+        return { id: newId('u'), interview_id: id, index: 0, start_time: r.start_time, speaker_raw: r.speaker, speaker: m?.name ?? r.speaker, role: m?.role ?? (isInterviewerName(r.speaker, d.settings.interviewer_pattern) ? '聞き手' : '語り手'), text: r.text, starred: false, hidden: false }
+      })
+      const tagged = new Set(tags.map((t) => t.utterance_id))
+      const memoed = new Set(d.memos.filter((m) => m.target === 'utterance').map((m) => m.target_id))
+      const gone = old.filter((u) => !used.has(u.id))
+      const keep = gone.filter((u) => tagged.has(u.id) || memoed.has(u.id) || u.starred)
+      stat.kept = keep.length
+      stat.removed = gone.length - keep.length
+      // 残す発話は、時刻の順で元の位置の近くに差し込む
+      const merged = [...next]
+      for (const u of keep) {
+        let at = merged.findIndex((x) => x.start_time > u.start_time)
+        if (at < 0) at = merged.length
+        merged.splice(at, 0, u)
+      }
+      const goneIds = new Set(gone.filter((u) => !keep.includes(u)).map((u) => u.id))
+      return {
+        ...d,
+        interviews: d.interviews.map((i) => (i.id === id ? { ...i, source_mtime: source_mtime ?? i.source_mtime } : i)),
+        utterances: [...d.utterances.filter((u) => u.interview_id !== id), ...merged.map((u, i) => ({ ...u, index: i }))],
+        tags: tags.filter((t) => !goneIds.has(t.utterance_id)),
+      }
+    })
+    return stat
   }
   updateInterview(id: string, patch: Partial<Interview>) {
     this.apply((d) => ({ ...d, interviews: d.interviews.map((i) => (i.id === id ? { ...i, ...patch } : i)) }))
@@ -251,40 +322,105 @@ export class Store {
   // ===== コード =====
   addCode(partial: Partial<Code> & { label: string }): string {
     const id = newId('code')
-    this.apply((d) => ({
-      ...d,
-      codes: [
-        ...d.codes,
-        {
-          id,
-          short_id: partial.short_id ?? '',
-          group: partial.group ?? 'その他',
-          description: partial.description ?? '',
-          color: partial.color ?? '#4f4f4f',
-          parent_id: partial.parent_id ?? null,
-          shortcut: partial.shortcut ?? null,
-          order: d.codes.length,
-          label: partial.label,
-        },
-      ],
-    }))
+    this.apply((d) => {
+      const group = partial.group ?? (d.settings.groups[0] ?? DEFAULT_GROUP)
+      const code: Code = {
+        id,
+        short_id: partial.short_id ?? '',
+        group,
+        description: partial.description ?? '',
+        color: partial.color ?? groupColor(d, group),
+        parent_id: partial.parent_id ?? null,
+        shortcut: partial.shortcut ?? null,
+        order: d.codes.reduce((a, c) => Math.max(a, c.order), -1) + 1,
+        label: partial.label,
+      }
+      const groups = d.settings.groups.includes(group) ? d.settings.groups : [...d.settings.groups, group]
+      return withLog({ ...d, codes: [...d.codes, code], settings: { ...d.settings, groups } }, 'code:' + id, 'create', `コード作成「${partial.label}」`)
+    })
     return id
   }
   updateCode(id: string, patch: Partial<Code>) {
-    this.apply((d) => ({ ...d, codes: d.codes.map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
+    this.apply((d) => {
+      const before = d.codes.find((c) => c.id === id)
+      if (!before) return d
+      let next: Doc = { ...d, codes: d.codes.map((c) => (c.id === id ? { ...c, ...patch } : c)) }
+      if (patch.label !== undefined && patch.label !== before.label) next = withLog(next, 'code:' + id, 'rename', `コード改名「${before.label}」 → 「${patch.label}」`)
+      if (patch.description !== undefined && patch.description !== before.description) next = withLog(next, 'code:' + id, 'describe', `コード「${patch.label ?? before.label}」の説明を変更 → 「${patch.description}」`)
+      if (patch.group !== undefined && patch.group !== before.group) next = withLog(next, 'code:' + id, 'group', `コード「${patch.label ?? before.label}」のグループ「${before.group}」 → 「${patch.group}」`)
+      return next
+    })
+  }
+  // タグを別のコードへ移す（コードの分割・統合に使う）
+  moveTags(tag_ids: string[], to_code_id: string) {
+    const set = new Set(tag_ids)
+    this.apply((d) => ({ ...d, tags: d.tags.map((t) => (set.has(t.id) ? { ...t, code_id: to_code_id } : t)) }))
+  }
+  // コード A を B に統合する（A のタグを B に移して A を消す）
+  mergeCodes(from_id: string, to_id: string) {
+    this.apply((d) => {
+      const a = d.codes.find((c) => c.id === from_id), b = d.codes.find((c) => c.id === to_id)
+      if (!a || !b || a.id === b.id) return d
+      const next: Doc = {
+        ...d,
+        codes: d.codes.filter((c) => c.id !== from_id).map((c) => (c.parent_id === from_id ? { ...c, parent_id: null } : c)),
+        tags: d.tags.map((t) => (t.code_id === from_id ? { ...t, code_id: to_id } : t)),
+        themes: d.themes.map((t) => ({ ...t, member_code_ids: [...new Set(t.member_code_ids.map((m) => (m === from_id ? to_id : m)))] })),
+        memos: d.memos.map((m) => (m.target === 'code' && m.target_id === from_id ? { ...m, target_id: to_id } : m)),
+      }
+      return withLog(next, 'code:' + to_id, 'merge', `コード統合「${a.label}」 → 「${b.label}」`)
+    })
+  }
+  // ---- グループ ----
+  addGroup(name: string) {
+    const n = name.trim()
+    if (!n || this.doc.settings.groups.includes(n)) return
+    this.apply((d) => ({ ...d, settings: { ...d.settings, groups: [...d.settings.groups, n] } }))
+  }
+  renameGroup(from: string, to: string) {
+    const n = to.trim()
+    if (!n || n === from) return
+    this.apply((d) => {
+      const colors = { ...d.settings.group_colors }
+      if (colors[from]) { colors[n] = colors[from]; delete colors[from] }
+      const groups = d.settings.groups.includes(from) ? d.settings.groups.map((g) => (g === from ? n : g)) : [...d.settings.groups, n]
+      return withLog({ ...d, codes: d.codes.map((c) => (c.group === from ? { ...c, group: n } : c)), settings: { ...d.settings, groups: [...new Set(groups)], group_colors: colors } }, 'group:' + n, 'rename', `グループ改名「${from}」 → 「${n}」`)
+    })
+  }
+  // グループを消す（中のコードは先頭のグループへ移す）
+  deleteGroup(name: string) {
+    this.apply((d) => {
+      const rest = d.settings.groups.filter((g) => g !== name)
+      const groups = rest.length ? rest : [DEFAULT_GROUP]
+      return { ...d, codes: d.codes.map((c) => (c.group === name ? { ...c, group: groups[0] } : c)), settings: { ...d.settings, groups } }
+    })
+  }
+  moveGroup(name: string, dir: -1 | 1) {
+    this.apply((d) => {
+      const g = [...d.settings.groups]
+      const i = g.indexOf(name), j = i + dir
+      if (i < 0 || j < 0 || j >= g.length) return d
+      ;[g[i], g[j]] = [g[j], g[i]]
+      return { ...d, settings: { ...d.settings, groups: g } }
+    })
+  }
+  // グループの色を変え、そのグループのコードも同じ色にする
+  setGroupColor(name: string, color: string) {
+    this.apply((d) => ({ ...d, codes: d.codes.map((c) => (c.group === name ? { ...c, color } : c)), settings: { ...d.settings, group_colors: { ...d.settings.group_colors, [name]: color } } }))
   }
   deleteCode(id: string) {
-    this.apply((d) => ({
+    this.apply((d) => withLog({
       ...d,
       codes: d.codes.filter((c) => c.id !== id).map((c) => (c.parent_id === id ? { ...c, parent_id: null } : c)),
       tags: d.tags.filter((t) => t.code_id !== id),
       themes: d.themes.map((t) => ({ ...t, member_code_ids: t.member_code_ids.filter((m) => m !== id) })),
       memos: d.memos.filter((m) => !(m.target === 'code' && m.target_id === id)),
-    }))
+      theme_extracts: d.theme_extracts.filter((x) => d.tags.some((t) => t.id === x.tag_id && t.code_id !== id)),
+    }, 'code:' + id, 'delete', `コード削除「${d.codes.find((c) => c.id === id)?.label ?? ''}」（タグ ${d.tags.filter((t) => t.code_id === id).length} 件）`))
   }
 
   // ===== タグ =====
-  addTag(utterance_id: string, code_id: string, span: [number, number] | null = null, origin: 'human' | 'ai' = 'human', note = ''): string {
+  addTag(utterance_id: string, code_id: string, span: [number, number] | null = null, origin: 'human' | 'ai' = 'human', note = '', group_id?: string): string {
     const id = newId('tag')
     const tag: Tag = {
       id,
@@ -295,6 +431,7 @@ export class Store {
       origin,
       status: origin === 'human' ? 'confirmed' : 'candidate',
       created_at: nowIso(),
+      ...(group_id ? { group_id } : {}),
     }
     this.apply((d) => ({ ...d, tags: [...d.tags, tag] }))
     return id
@@ -309,29 +446,71 @@ export class Store {
     this.apply((d) => ({ ...d, tags: d.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
   }
   removeTag(id: string) {
-    this.apply((d) => ({ ...d, tags: d.tags.filter((t) => t.id !== id) }))
+    this.apply((d) => ({ ...d, tags: d.tags.filter((t) => t.id !== id), theme_extracts: d.theme_extracts.filter((x) => x.tag_id !== id) }))
   }
   setTagStatus(id: string, status: Tag['status']) {
     this.updateTag(id, { status })
   }
 
   // ===== Theme =====
-  addTheme(label: string, member_code_ids: string[], rationale = ''): string {
+  addTheme(label: string, member_code_ids: string[], rationale = '', extra: Partial<Theme> = {}): string {
     const id = newId('theme')
-    this.apply((d) => ({ ...d, themes: [...d.themes, { id, label, member_code_ids, rationale }] }))
+    this.apply((d) => withLog({ ...d, themes: [...d.themes, { id, label, member_code_ids, rationale, status: 'candidate', parent_id: null, ...extra }] }, 'theme:' + id, 'create', `テーマ候補を作成「${label}」`))
     return id
   }
   updateTheme(id: string, patch: Partial<Theme>) {
-    this.apply((d) => ({ ...d, themes: d.themes.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
+    this.apply((d) => {
+      const before = d.themes.find((t) => t.id === id)
+      if (!before) return d
+      let next: Doc = { ...d, themes: d.themes.map((t) => (t.id === id ? { ...t, ...patch } : t)) }
+      if (patch.label !== undefined && patch.label !== before.label) next = withLog(next, 'theme:' + id, 'rename', `テーマ改名「${before.label}」 → 「${patch.label}」`)
+      if (patch.concept !== undefined && patch.concept !== (before.concept ?? '')) next = withLog(next, 'theme:' + id, 'concept', `テーマ「${patch.label ?? before.label}」の中心概念を変更 → 「${patch.concept}」`)
+      if (patch.status !== undefined && patch.status !== before.status) next = withLog(next, 'theme:' + id, 'status', `テーマ「${before.label}」を${patch.status === 'theme' ? 'テーマとして確定' : '候補に戻した'}`)
+      if (patch.parent_id !== undefined && patch.parent_id !== (before.parent_id ?? null)) next = withLog(next, 'theme:' + id, 'parent', `テーマ「${before.label}」の親を変更 → 「${d.themes.find((t) => t.id === patch.parent_id)?.label ?? 'なし'}」`)
+      return next
+    })
   }
   deleteTheme(id: string) {
-    this.apply((d) => ({ ...d, themes: d.themes.filter((t) => t.id !== id), claims: d.claims.filter((c) => c.theme_id !== id) }))
+    this.apply((d) => withLog({
+      ...d,
+      themes: d.themes.filter((t) => t.id !== id).map((t) => (t.parent_id === id ? { ...t, parent_id: null } : t)),
+      claims: d.claims.filter((c) => c.theme_id !== id),
+      theme_extracts: d.theme_extracts.filter((x) => x.theme_id !== id),
+      memos: d.memos.filter((m) => !(m.target === 'theme' && m.target_id === id)),
+    }, 'theme:' + id, 'delete', `テーマ削除「${d.themes.find((t) => t.id === id)?.label ?? ''}」`))
+  }
+  // 抜粋（タグ）1件ごとの、テーマへの所属・役割・メモ
+  setThemeExtract(theme_id: string, tag_id: string, patch: Partial<Pick<ThemeExtract, 'include' | 'role' | 'note'>>) {
+    const id = `${theme_id}:${tag_id}`
+    this.apply((d) => {
+      const cur = d.theme_extracts.find((x) => x.id === id) ?? { id, theme_id, tag_id, include: null, role: '' as ExtractRole, note: '' }
+      const next = { ...cur, ...patch }
+      const rest = d.theme_extracts.filter((x) => x.id !== id)
+      const empty = next.include === null && next.role === '' && !next.note
+      return { ...d, theme_extracts: empty ? rest : [...rest, next] }
+    })
+  }
+
+  // ===== 分析の前提・日誌 =====
+  setPremise(key: string, value: string) {
+    this.apply((d) => (d.premises[key] === value ? d : withLog({ ...d, premises: { ...d.premises, [key]: value } }, 'premise:' + key, 'edit', `分析の前提「${key}」を更新`)))
+  }
+  addJournal(text: string): string {
+    const id = newId('jr')
+    this.apply((d) => ({ ...d, journal: [...d.journal, { id, created_at: nowIso(), kind: 'journal', text }] }))
+    return id
+  }
+  updateJournal(id: string, text: string) {
+    this.apply((d) => ({ ...d, journal: d.journal.map((j) => (j.id === id ? { ...j, text } : j)) }))
+  }
+  deleteJournal(id: string) {
+    this.apply((d) => ({ ...d, journal: d.journal.filter((j) => j.id !== id) }))
   }
 
   // ===== メモ =====
-  addMemo(target: MemoTarget, target_id: string, text: string): string {
+  addMemo(target: MemoTarget, target_id: string, text: string, kind: MemoKind = ''): string {
     const id = newId('memo')
-    this.apply((d) => ({ ...d, memos: [...d.memos, { id, target, target_id, text, created_at: nowIso() }] }))
+    this.apply((d) => ({ ...d, memos: [...d.memos, { id, target, target_id, text, created_at: nowIso(), ...(kind ? { kind } : {}) }] }))
     return id
   }
   updateMemo(id: string, text: string) {

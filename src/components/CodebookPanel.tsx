@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
-import { CODE_GROUPS, Code } from '../types'
+import { Code, groupsOf } from '../types'
 import { countByCode } from '../lib/analysis'
 import { tagCurrentUtterance } from './TranscriptView'
 
@@ -10,6 +10,8 @@ export function CodebookPanel() {
   const counts = useMemo(() => countByCode(doc.tags), [doc.tags])
   const [listening, setListening] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
+  const [newGroup, setNewGroup] = useState('')
+  const groups = groupsOf(doc)
 
   // 現在のインタビュー内の件数
   const ivCounts = useMemo(() => {
@@ -38,6 +40,16 @@ export function CodebookPanel() {
   const parents = sorted.filter((c) => !c.parent_id)
   const childrenOf = (id: string) => sorted.filter((c) => c.parent_id === id)
   const matches = (c: Code) => !f || c.label.toLowerCase().includes(f) || c.short_id.toLowerCase().includes(f)
+  const exact = doc.codes.find((c) => c.label.trim().toLowerCase() === f)
+  const canCreate = !!f && !exact
+  // 欄の名前でコードを作り（同名があればそれを使い）、今の発話か選択範囲に付ける
+  const createAndTag = () => {
+    const label = filter.trim()
+    if (!label) return
+    const id = exact?.id ?? store.addCode({ label, group: newGroup || groups[0] })
+    if (store.ui.current_utterance_id) tagCurrentUtterance(id)
+    setFilter('')
+  }
 
   return (
     <div className="col-right">
@@ -47,11 +59,24 @@ export function CodebookPanel() {
         <button className="small" onClick={() => store.setUi({ view: 'codebook' })}>編集</button>
       </div>
       <div style={{ padding: '6px 10px' }}>
-        <input style={{ width: '100%' }} placeholder="絞り込み" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <div className="help" style={{ marginTop: 4 }}>クリックで現在の発話にタグ。本文の一部を選択してからクリックすると、その部分だけに蛍光ペンのように付きます。キー欄をクリック→キーを押すとショートカット割り当て。</div>
+        <input
+          style={{ width: '100%' }}
+          placeholder="絞り込み／新しいコード名（Enter で作って付ける）"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); createAndTag() } if (e.key === 'Escape') { setFilter(''); (e.target as HTMLInputElement).blur() } }}
+        />
+        {canCreate && (
+          <div className="quick-create" onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'SELECT') e.preventDefault() }}>
+            <button className="small primary" onClick={createAndTag}>＋「{filter.trim()}」を作って付ける</button>
+            <select value={newGroup || groups[0]} onChange={(e) => setNewGroup(e.target.value)} title="入れるグループ">{groups.map((g) => <option key={g}>{g}</option>)}</select>
+          </div>
+        )}
+        <div className="help" style={{ marginTop: 4 }}>クリックで現在の発話にタグ。本文の一部を選択してからクリックすると、その部分だけに付きます。新しいコードは上の欄に名前を書いて Enter。</div>
       </div>
       <div className="code-list">
-        {CODE_GROUPS.map((g) => {
+        {doc.codes.length === 0 && <div className="empty">コードはまだありません。読みながら、上の欄に名前を書いて Enter で作れます。</div>}
+        {groups.map((g) => {
           const items = parents.filter((c) => c.group === g && (matches(c) || childrenOf(c.id).some(matches)))
           if (items.length === 0) return null
           return (

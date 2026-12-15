@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
-import { CODE_GROUPS, Code, CodeGroup } from '../types'
+import { Code, groupColor, groupsOf } from '../types'
 import { countByCode, similarCodes } from '../lib/analysis'
-import { GROUP_COLORS } from '../lib/codebook'
 
 // コードブック編集ビュー（仕様書 §2.3）
 export function CodebookView() {
@@ -18,14 +17,13 @@ export function CodebookView() {
         <div className="pane-head">
           コード
           <span className="spacer" />
-          <button className="small primary" onClick={() => { const id = store.addCode({ label: '新しいコード', group: selected?.group ?? 'その他', color: GROUP_COLORS[selected?.group ?? 'その他'] }); store.setUi({ selected_code_id: id }) }}>＋追加</button>
+          <button className="small primary" onClick={() => { const id = store.addCode({ label: '新しいコード', group: selected?.group }); store.setUi({ selected_code_id: id }) }}>＋追加</button>
         </div>
-        {CODE_GROUPS.map((g) => {
+        {groupsOf(doc).map((g) => {
           const items = sorted.filter((c) => c.group === g)
-          if (!items.length) return null
           return (
             <div key={g}>
-              <div className="code-group">{g}</div>
+              <GroupHead name={g} count={items.length} />
               {items.map((c) => {
                 const n = counts.get(c.id)
                 return (
@@ -41,6 +39,9 @@ export function CodebookView() {
             </div>
           )
         })}
+        <div style={{ padding: '6px 10px' }}>
+          <button className="small" onClick={() => { const n = prompt('新しいグループの名前'); if (n?.trim()) store.addGroup(n) }}>＋グループ</button>
+        </div>
         <div style={{ padding: 10, borderTop: '1px solid var(--line)' }}>
           <MergeBox selected={mergeSel} onDone={() => setMergeSel(new Set())} />
         </div>
@@ -52,6 +53,23 @@ export function CodebookView() {
   )
 }
 
+// グループの見出し：名前の変更・色・並べ替え・削除
+function GroupHead({ name, count }: { name: string; count: number }) {
+  const { doc } = useStore()
+  return (
+    <div className="code-group group-head">
+      <input type="color" value={groupColor(doc, name)} onChange={(e) => store.setGroupColor(name, e.target.value)} title="グループの色（中のコードも同じ色になります）" />
+      <span className="name" onDoubleClick={() => { const n = prompt('グループの名前', name); if (n?.trim()) store.renameGroup(name, n) }} title="ダブルクリックで名前を変更">{name}</span>
+      <span className="help">{count}</span>
+      <span style={{ flex: 1 }} />
+      <button className="small" onClick={() => store.moveGroup(name, -1)} title="上へ">↑</button>
+      <button className="small" onClick={() => store.moveGroup(name, 1)} title="下へ">↓</button>
+      <button className="small" onClick={() => { const n = prompt('グループの名前', name); if (n?.trim()) store.renameGroup(name, n) }}>名前</button>
+      <button className="small" onClick={() => { if (confirm(`グループ「${name}」を消しますか？（中のコードは先頭のグループへ移ります）`)) store.deleteGroup(name) }}>✕</button>
+    </div>
+  )
+}
+
 function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: () => void }) {
   const { doc } = useStore()
   const [label, setLabel] = useState('')
@@ -59,13 +77,13 @@ function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: () => v
   const ids = [...selected]
   return (
     <div>
-      <div style={{ fontWeight: 600, marginBottom: 4 }}>統合して Theme を作る（{ids.length} 件選択）</div>
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>選んだコードからテーマ候補を作る（{ids.length} 件選択）</div>
       <div className="multi" style={{ marginBottom: 6 }}>
         {ids.map((id) => { const c = doc.codes.find((x) => x.id === id); return c ? <label key={id} className="on">{c.short_id} {c.label}</label> : null })}
       </div>
-      <input style={{ width: '100%', marginBottom: 4 }} placeholder="Theme の名前" value={label} onChange={(e) => setLabel(e.target.value)} />
-      <input style={{ width: '100%', marginBottom: 4 }} placeholder="統合の理由（rationale）" value={rationale} onChange={(e) => setRationale(e.target.value)} />
-      <button className="primary small" disabled={ids.length < 1 || !label.trim()} onClick={() => { store.addTheme(label.trim(), ids, rationale); setLabel(''); setRationale(''); onDone(); store.setUi({ selected_code_id: null }) }}>Theme を作成</button>
+      <input style={{ width: '100%', marginBottom: 4 }} placeholder="テーマ候補の名前（話題ではなく、言いたいこと）" value={label} onChange={(e) => setLabel(e.target.value)} />
+      <input style={{ width: '100%', marginBottom: 4 }} placeholder="なぜこれらを束ねるのか" value={rationale} onChange={(e) => setRationale(e.target.value)} />
+      <button className="primary small" disabled={ids.length < 1 || !label.trim()} onClick={() => { const tid = store.addTheme(label.trim(), ids, rationale); setLabel(''); setRationale(''); onDone(); store.setUi({ selected_code_id: null, selected_theme_id: tid, view: 'themes' }) }}>テーマ候補を作成</button>
       <span className="help" style={{ marginLeft: 6 }}>元のコードは残ります</span>
     </div>
   )
@@ -107,12 +125,12 @@ function CodeDetail({ code }: { code: Code }) {
         <label>ラベル</label><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
         <label>short_id</label><input value={draft.short_id} onChange={(e) => setDraft({ ...draft, short_id: e.target.value })} />
         <label>グループ</label>
-        <select value={draft.group} onChange={(e) => setDraft({ ...draft, group: e.target.value as CodeGroup })}>{CODE_GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
+        <select value={draft.group} onChange={(e) => setDraft({ ...draft, group: e.target.value, color: groupColor(doc, e.target.value) })}>{groupsOf(doc).map((g) => <option key={g}>{g}</option>)}</select>
         <label>説明</label><input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
         <label>色</label>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <input type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} />
-          <button className="small" onClick={() => setDraft({ ...draft, color: GROUP_COLORS[draft.group] })}>グループの色に</button>
+          <button className="small" onClick={() => setDraft({ ...draft, color: groupColor(doc, draft.group) })}>グループの色に</button>
         </div>
         <label>親コード</label>
         <select value={draft.parent_id ?? ''} onChange={(e) => setDraft({ ...draft, parent_id: e.target.value || null })}>

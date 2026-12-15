@@ -5,6 +5,7 @@ import { ImportDialog } from './ImportDialog'
 import { InterviewForm } from './InterviewForm'
 import { FolderImport } from './FolderImport'
 import { useServerSync } from '../lib/serversync'
+import { Icon } from './Icons'
 
 // 左カラム：インタビュー一覧（コード・日付・タグ数）
 export function InterviewList() {
@@ -36,10 +37,10 @@ export function InterviewList() {
       <div className="pane-head">
         インタビュー
         <span className="spacer" />
-        {server.active && <button className="small primary" onClick={() => setFolder(true)} title="書き起こしフォルダからまとめて取り込む／更新を取り込む">フォルダから</button>}
-        <button className={'small' + (server.active ? '' : ' primary')} onClick={() => setImporting(true)} title="ファイルを1つ選ぶか、貼り付けて取り込む">＋</button>
+        {server.active && <button className="small" onClick={() => setFolder(true)} title="書き起こしフォルダからまとめて取り込む／更新を取り込む"><Icon name="folder" size={15} />取り込み</button>}
+        <button className={'small' + (server.active ? ' flat' : ' primary')} onClick={() => setImporting(true)} title="ファイルを1つ選ぶか、貼り付けて取り込む"><Icon name="plus" size={15} /></button>
       </div>
-      {doc.interviews.length === 0 && <div className="empty">まだありません。{server.active ? '「フォルダから」で書き起こしをまとめて取り込めます。' : '「＋」から書き起こしを読み込んでください。'}</div>}
+      {doc.interviews.length === 0 && <div className="empty">まだありません。{server.active ? '「取り込み」で書き起こしをまとめて読み込めます。' : '「＋」から書き起こしを読み込んでください。'}</div>}
       {doc.interviews.map((iv) => {
         const c = counts.get(iv.id)!
         return (
@@ -49,11 +50,9 @@ export function InterviewList() {
             onClick={() => store.setUi({ current_interview_id: iv.id, current_utterance_id: null })}
             onDoubleClick={() => setEditing(iv.id)}
           >
-            <div>
-              <span className="code">{iv.code}</span> {iv.name}
-            </div>
+            <div className="name">{iv.name || iv.code}</div>
             <div className="meta">
-              {iv.date} ・ {c.utts}発話 ・ タグ {c.confirmed}
+              {iv.date} ・ {c.utts} 発話 ・ 抜粋 {c.confirmed}
               {c.candidate > 0 ? `（候補 ${c.candidate}）` : ''}
             </div>
             <div className="meta iv-checks" onClick={(e) => e.stopPropagation()}>

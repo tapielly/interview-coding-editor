@@ -77,7 +77,7 @@ export function FolderImport({ onClose }: { onClose: () => void }) {
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>「{dir || '書き起こし'}」フォルダから取り込む</h2>
-        {error && <div className="help" style={{ color: '#a33' }}>読み込めませんでした：{error}</div>}
+        {error && <div className="help" style={{ color: 'var(--bad)' }}>読み込めませんでした：{error}</div>}
         {!files && !error && <div className="help">読み込み中…</div>}
         {files && files.length === 0 && <div className="help">フォルダにファイルがありません。</div>}
         {files && files.length > 0 && (

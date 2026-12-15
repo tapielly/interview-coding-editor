@@ -5,7 +5,10 @@ import { CodingDb } from './db'
 import { store } from './store'
 import { fileSync } from './lib/filesync'
 import { serverSync } from './lib/serversync'
+import { display } from './lib/display'
 import './styles.css'
+
+display.apply()
 
 const db = new CodingDb()
 // 起動.command / 起動.bat から開いたときはローカルサーバが保存先。それ以外はファイル同期

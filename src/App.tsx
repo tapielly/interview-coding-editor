@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { store, useStore } from './store'
 import { InterviewList } from './components/InterviewList'
 import { TranscriptView, tagCurrentUtterance } from './components/TranscriptView'
@@ -10,6 +10,8 @@ import { SettingsView } from './components/SettingsView'
 import { SyncBar } from './components/SyncBar'
 import { ThemesView } from './components/ThemesView'
 import { JournalView } from './components/JournalView'
+import { Icon } from './components/Icons'
+import { display, useDisplay } from './lib/display'
 
 const VIEWS = [
   ['transcript', '書き起こし'],
@@ -21,8 +23,41 @@ const VIEWS = [
   ['settings', '設定・AI'],
 ] as const
 
+// 表示の設定（文字サイズ・行間・ブロック間）
+function DisplayMenu() {
+  const d = useDisplay()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [open])
+  const row = (label: string, key: 'font' | 'leading' | 'gap', min: number, max: number, step: number, unit: string) => (
+    <div className="line">
+      <span>{label}</span>
+      <span className="muted">{d[key]}{unit}</span>
+      <input type="range" min={min} max={max} step={step} value={d[key]} onChange={(e) => display.set({ [key]: Number(e.target.value) })} aria-label={label} />
+    </div>
+  )
+  return (
+    <span ref={ref} style={{ position: 'relative' }}>
+      <button className={'flat' + (open ? ' on' : '')} title="文字サイズ・行間" onClick={() => setOpen((o) => !o)}><Icon name="sliders" /></button>
+      {open && (
+        <div className="popover">
+          {row('本文の文字サイズ', 'font', 13, 24, 1, 'px')}
+          {row('行間', 'leading', 1.3, 2.2, 0.05, '倍')}
+          {row('ブロック間', 'gap', 0, 20, 1, 'px')}
+        </div>
+      )}
+    </span>
+  )
+}
+
 export default function App() {
   const { doc, ui } = useStore()
+  const d = useDisplay()
 
   // ===== キーボード操作（仕様書 §3） =====
   useEffect(() => {
@@ -96,21 +131,24 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="topbar">
-        <span className="title">インタビュー・コーディングエディタ</span>
+      <header className="topbar">
+        <div className="brand"><span className="logo"><Icon name="tag" size={19} /></span>分析ノート</div>
         <span className="tabs">
           {VIEWS.map(([k, label]) => (
             <button key={k} className={ui.view === k ? 'active' : ''} onClick={() => store.setUi({ view: k })}>{label}</button>
           ))}
         </span>
         <span className="spacer" />
+        <span className="status">{doc.interviews.length} 本 ・ 抜粋 {new Set(doc.tags.filter((t) => t.status === 'confirmed').map((t) => t.group_id ? t.code_id + t.group_id : t.id)).size}</span>
         <SyncBar />
-        <button className="small" disabled={!store.canUndo} onClick={() => store.undo()} title="⌘Z">↶ Undo</button>
-        <button className="small" disabled={!store.canRedo} onClick={() => store.redo()} title="⇧⌘Z">↷ Redo</button>
-        <span className="status">{ui.saving ? '保存中…' : '自動保存'} ・ {doc.interviews.length} 本 ・ 抜粋 {new Set(doc.tags.filter((t) => t.status === 'confirmed').map((t) => t.group_id ? t.code_id + t.group_id : t.id)).size}</span>
-      </div>
+        <span className="divider" />
+        <button className="flat" disabled={!store.canUndo} onClick={() => store.undo()} title="元に戻す（⌘Z / Ctrl+Z）"><Icon name="undo" /></button>
+        <button className="flat" disabled={!store.canRedo} onClick={() => store.redo()} title="やり直し（⇧⌘Z / Ctrl+Shift+Z）"><Icon name="redo" /></button>
+        <DisplayMenu />
+        <button className="flat" title="配色を切り替え" onClick={() => display.set({ dark: !d.dark })}><Icon name={d.dark ? 'sun' : 'moon'} /></button>
+      </header>
       <div className="main">
-        {ui.view === 'transcript' && (<><InterviewList /><TranscriptView /><CodebookPanel /></>)}
+        {ui.view === 'transcript' && (<>{(d.sidebar || !ui.current_interview_id) && <InterviewList />}<TranscriptView /><CodebookPanel /></>)}
         {ui.view === 'codebook' && <CodebookView />}
         {ui.view === 'themes' && <ThemesView />}
         {ui.view === 'matrix' && <MatrixView />}

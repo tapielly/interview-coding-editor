@@ -3,6 +3,8 @@ import { store, useStore } from '../store'
 import { Code, groupsOf } from '../types'
 import { countByCode, uniqueExtracts } from '../lib/analysis'
 import { tagCurrentUtterance } from './TranscriptView'
+import { pending } from '../lib/display'
+import { Icon } from './Icons'
 
 // 右カラム：コードブック（クリックでタグ付け、ショートカット割り当て）
 export function CodebookPanel() {
@@ -47,35 +49,37 @@ export function CodebookPanel() {
     const label = filter.trim()
     if (!label) return
     const id = exact?.id ?? store.addCode({ label, group: newGroup || groups[0] })
-    if (store.ui.current_utterance_id) tagCurrentUtterance(id)
+    if (store.ui.current_utterance_id || pending.state) tagCurrentUtterance(id)
     setFilter('')
   }
 
   return (
     <div className="col-right">
       <div className="pane-head">
-        コードブック
+        コード
         <span className="spacer" />
-        <button className="small" onClick={() => store.setUi({ view: 'codebook' })}>編集</button>
+        <button className="small flat" onClick={() => store.setUi({ view: 'codebook' })}>整理する</button>
       </div>
-      <div style={{ padding: '6px 10px' }}>
-        <input
-          style={{ width: '100%' }}
-          placeholder="絞り込み／新しいコード名（Enter で作って付ける）"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); createAndTag() } if (e.key === 'Escape') { setFilter(''); (e.target as HTMLInputElement).blur() } }}
-        />
+      <div className="code-tools">
+        <label className="field">
+          <Icon name="search" size={16} />
+          <input
+            placeholder="絞り込み／新しいコード名"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); createAndTag() } if (e.key === 'Escape') { setFilter(''); (e.target as HTMLInputElement).blur() } }}
+          />
+        </label>
         {canCreate && (
           <div className="quick-create" onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'SELECT') e.preventDefault() }}>
             <button className="small primary" onClick={createAndTag}>＋「{filter.trim()}」を作って付ける</button>
             <select value={newGroup || groups[0]} onChange={(e) => setNewGroup(e.target.value)} title="入れるグループ">{groups.map((g) => <option key={g}>{g}</option>)}</select>
           </div>
         )}
-        <div className="help" style={{ marginTop: 4 }}>クリックで現在の発話にタグ。本文の一部を選択してからクリックすると、その部分だけに付きます。新しいコードは上の欄に名前を書いて Enter。</div>
+        <div className="help" style={{ marginTop: 6 }}>本文をドラッグで選ぶと、その場でコードを付けられます。選ばずにここをクリックすると、今の行全体に付きます。</div>
       </div>
       <div className="code-list">
-        {doc.codes.length === 0 && <div className="empty">コードはまだありません。読みながら、上の欄に名前を書いて Enter で作れます。</div>}
+        {doc.codes.length === 0 && <div className="empty">コードはまだありません。本文の気になる部分をドラッグで選ぶと、名前を付けて作れます。</div>}
         {groups.map((g) => {
           const items = parents.filter((c) => c.group === g && (matches(c) || childrenOf(c.id).some(matches)))
           if (items.length === 0) return null

@@ -2,10 +2,10 @@
 import { useSyncExternalStore } from 'react'
 import { serverSync } from './serversync'
 
-interface AudioState { file: string; playing: boolean; time: number; rate: number }
+interface AudioState { file: string; playing: boolean; time: number; rate: number; duration: number }
 
 class Player {
-  state: AudioState = { file: '', playing: false, time: 0, rate: 1 }
+  state: AudioState = { file: '', playing: false, time: 0, rate: 1, duration: 0 }
   private el: HTMLAudioElement | null = null
   private listeners = new Set<() => void>()
   subscribe = (l: () => void) => { this.listeners.add(l); return () => this.listeners.delete(l) }
@@ -18,12 +18,13 @@ class Player {
       this.el.preload = 'metadata'
       this.el.addEventListener('play', () => this.set({ playing: true }))
       this.el.addEventListener('pause', () => this.set({ playing: false }))
+      this.el.addEventListener('durationchange', () => this.set({ duration: Number.isFinite(this.el!.duration) ? Math.floor(this.el!.duration) : 0 }))
       this.el.addEventListener('timeupdate', () => { const t = Math.floor(this.el!.currentTime); if (t !== this.state.time) this.set({ time: t }) })
     }
     if (this.state.file !== file) {
       this.el.src = serverSync.audioUrl(file)
       this.el.playbackRate = this.state.rate
-      this.set({ file, time: 0 })
+      this.set({ file, time: 0, duration: 0 })
     }
     return this.el
   }
@@ -33,6 +34,9 @@ class Player {
     if (el.readyState >= 1) seek()
     else el.addEventListener('loadedmetadata', seek, { once: true })
   }
+  // 再生はせず、ファイルだけ読み込む（長さを表示するため）
+  load(file: string) { this.ensure(file) }
+  seek(t: number) { if (this.el) { this.el.currentTime = Math.max(0, t); this.set({ time: Math.floor(t) }) } }
   toggle() { if (!this.el) return; if (this.el.paused) void this.el.play(); else this.el.pause() }
   skip(d: number) { if (this.el) this.el.currentTime = Math.max(0, this.el.currentTime + d) }
   setRate(r: number) { if (this.el) this.el.playbackRate = r; this.set({ rate: r }) }

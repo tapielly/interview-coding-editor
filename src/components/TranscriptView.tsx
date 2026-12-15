@@ -5,9 +5,11 @@ import { TagChip } from './TagChip'
 import { getSelectionSpans } from '../lib/selection'
 import { uniqueExtracts } from '../lib/analysis'
 import { newId } from '../types'
-import { useServerSync } from '../lib/serversync'
+import { serverSync, useServerSync } from '../lib/serversync'
 import { fromSeconds, player, toSeconds, usePlayer } from '../lib/audio'
-import { EditTextIcon, EyeIcon, PencilIcon, StarIcon } from './Icons'
+import { EditTextIcon, EyeIcon, Icon, PencilIcon, StarIcon } from './Icons'
+import { CodePicker } from './CodePicker'
+import { display, pending, useDisplay } from '../lib/display'
 import { TypoReview } from './TypoReview'
 
 // 中央：発話を時刻・話者つきで縦に表示（仕様書 §2.2）
@@ -19,7 +21,36 @@ export function TranscriptView() {
   const [typoOpen, setTypoOpen] = useState(false)
   const server = useServerSync()
   const audio = usePlayer()
-  const audioFile = server.active && iv?.audio_file ? iv.audio_file : ''
+  // 取り込んだ後に音声が置かれた場合も、同じ名前のファイルを探して使う
+  const audioFile = server.active && iv ? iv.audio_file || serverSync.audioFor(iv.source_file) || '' : ''
+  const d = useDisplay()
+  // インタビューを替えたら、覚えていた選択は捨てる
+  useEffect(() => { pending.set(null) }, [ui.current_interview_id, ui.reading_mode])
+  // 音声の長さを表示するため、開いた時点で読み込んでおく（再生はしない）
+  useEffect(() => { if (audioFile && player.state.file !== audioFile && !player.state.playing) player.load(audioFile) }, [audioFile])
+
+  // ドラッグで選び終えたら、その範囲を覚えて小窓を出す
+  const onMouseUp = (e: React.MouseEvent) => {
+    if (ui.reading_mode || e.detail >= 2) return
+    if ((e.target as HTMLElement).closest('textarea, input, button, .chip, .chip-editor')) return
+    setTimeout(() => {
+      const box = listRef.current
+      const sel = window.getSelection()
+      if (!box || !sel || sel.rangeCount === 0 || sel.isCollapsed) return
+      const lens = new Map(store.doc.utterances.map((u) => [u.id, u.text.length]))
+      const spans = getSelectionSpans((id) => lens.get(id) ?? 0)
+      if (spans.length === 0) return
+      const range = sel.getRangeAt(0)
+      const rects = range.getClientRects()
+      const last = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect()
+      const frame = box.getBoundingClientRect()
+      const top = last.bottom - frame.top + box.scrollTop + 8
+      const left = Math.max(8, Math.min(last.right - frame.left - 160, box.clientWidth - 328))
+      const texts = new Map(store.doc.utterances.map((u) => [u.id, u.text]))
+      const text = spans.map((sp) => (texts.get(sp.utterance_id) ?? '').slice(sp.span[0], sp.span[1])).join(' ')
+      pending.set({ spans, text, top, left }, range)
+    }, 0)
+  }
 
   const codeMap = useMemo(() => new Map(doc.codes.map((c) => [c.id, c])), [doc.codes])
   const tagsByUtt = useMemo(() => {
@@ -86,51 +117,54 @@ export function TranscriptView() {
 
   const hiddenCount = blocks.filter((b) => b.every((u) => u.hidden)).length
 
+  const hasCandidates = doc.tags.some((t) => t.status === 'candidate')
+  // 再生中のブロック：開始時刻が再生位置以下の、最後のブロック
+  let playingId = ''
+  if (audioFile && audio.file === audioFile && (audio.playing || audio.time > 0)) {
+    for (const b of visible) { if (toSeconds(b[0].start_time) <= audio.time) playingId = b[0].id; else break }
+  }
+
   return (
     <div className="col-center">
-      <div className="transcript-toolbar">
-        <strong>{iv.code}</strong> {iv.name}
-        <span className="filters" style={{ display: 'flex', gap: 2 }}>
+      <div className="toolbar">
+        <button className={'flat' + (d.sidebar ? ' on' : '')} title="インタビューの一覧を開く・閉じる" onClick={() => display.set({ sidebar: !d.sidebar })}><Icon name="list" /></button>
+        <select className="choose" aria-label="インタビューの切り替え" value={iv.id} onChange={(e) => store.setUi({ current_interview_id: e.target.value, current_utterance_id: null })}>
+          {doc.interviews.map((i) => <option key={i.id} value={i.id}>{i.name || i.code}{i.date ? `（${i.date.slice(5).replace('-', '/')}）` : ''}</option>)}
+        </select>
+        <span className="seg">
           {(
             [
               ['all', '通常'],
-              ['full', `全文表示${hiddenCount ? `（非表示 ${hiddenCount}）` : ''}`],
-              ['untagged', '未タグ'],
+              ['full', `全文${hiddenCount ? `（非表示 ${hiddenCount}）` : ''}`],
+              ['untagged', '未コード'],
               ['candidate', '候補あり'],
               ['starred', '★'],
             ] as const
-          ).map(([k, label]) => (
-            <button key={k} className={'small' + (ui.filter === k ? ' active' : '')} onClick={() => store.setUi({ filter: k })}>
+          ).filter(([k]) => k !== 'candidate' || hasCandidates || ui.filter === 'candidate').map(([k, label]) => (
+            <button key={k} className={ui.filter === k ? 'active' : ''} onClick={() => store.setUi({ filter: k })}>
               {label}
             </button>
           ))}
         </span>
-        <input
-          ref={searchRef}
-          type="search"
-          placeholder="全文検索（/）… インタビューをまたいで検索"
-          value={ui.search}
-          onChange={(e) => store.setUi({ search: e.target.value })}
-          onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-        />
-        <span className="help">
-          {visible.length}/{blocks.length}
-        </span>
-        <button className={'small' + (ui.reading_mode ? ' active' : '')} title="コード・蛍光ペン・候補・メモを隠して、まっさらな目で読み直す" onClick={() => store.setUi({ reading_mode: !ui.reading_mode })}>読み直し</button>
-        <button className={'small' + (typoOpen ? ' active' : '')} title="AI に誤字・誤変換の修正案を出させる" onClick={() => setTypoOpen((o) => !o)}>誤字チェック</button>
+        <label className="field">
+          <Icon name="search" size={16} />
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder="全インタビューから検索（/）"
+            value={ui.search}
+            onChange={(e) => store.setUi({ search: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+          />
+        </label>
+        <span className="muted">{visible.length}/{blocks.length}</span>
+        <span className="spacer" />
+        <button className={'flat' + (ui.reading_mode ? ' on' : '')} title="コード・蛍光ペン・候補・メモを隠して、まっさらな目で読み直す" onClick={() => store.setUi({ reading_mode: !ui.reading_mode })}>読み直し</button>
+        <button className={'flat' + (typoOpen ? ' on' : '')} title="AI に誤字・誤変換の修正案を出させる" onClick={() => setTypoOpen((o) => !o)}>誤字チェック</button>
       </div>
-      {audioFile && (
-        <div className="transcript-toolbar audio-bar">
-          <button className="small" onClick={() => (audio.file === audioFile ? player.toggle() : player.playAt(audioFile, toSeconds(blocks[0]?.[0]?.start_time ?? '0')))}>{audio.file === audioFile && audio.playing ? '❚❚ 停止' : '▶ 再生'}</button>
-          <button className="small" onClick={() => player.skip(-5)} title="5秒戻る">−5秒</button>
-          <button className="small" onClick={() => player.skip(5)} title="5秒進む">＋5秒</button>
-          <select value={audio.rate} onChange={(e) => player.setRate(Number(e.target.value))} title="再生速度">{[0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}倍</option>)}</select>
-          <span className="help">{audio.file === audioFile ? fromSeconds(audio.time) : ''} 　発話の時刻をクリックすると、そこから再生します</span>
-        </div>
-      )}
       {typoOpen && <TypoReview interview_id={iv.id} onClose={() => setTypoOpen(false)} />}
       {q && searchHits.length > 0 && (
-        <div className="transcript-toolbar" style={{ maxHeight: 140, overflow: 'auto', display: 'block' }}>
+        <div className="search-hits">
           <div className="help">他のインタビューを含むヒット：{searchHits.length}件</div>
           {searchHits.slice(0, 50).map((u) => {
             const hitIv = doc.interviews.find((i) => i.id === u.interview_id)
@@ -142,7 +176,7 @@ export function TranscriptView() {
           })}
         </div>
       )}
-      <div className="transcript" ref={listRef}>
+      <div className="transcript" ref={listRef} onMouseDown={() => pending.set(null)} onMouseUp={onMouseUp}>
         {visible.map((b) => (
           <UtteranceBlock
             key={b[0].id}
@@ -154,20 +188,55 @@ export function TranscriptView() {
             highlight={q}
             reading={ui.reading_mode}
             audioFile={audioFile}
-            playing={!!audioFile && audio.file === audioFile && audio.playing && isNow(b, audio.time)}
+            playing={b[0].id === playingId}
           />
         ))}
         {visible.length === 0 && <div className="empty">該当する発話がありません</div>}
+        <CodePicker />
       </div>
+      {audioFile && <PlayerBar file={audioFile} follow={d.follow} playingId={playingId} box={listRef} />}
     </div>
   )
 }
 
-// 再生位置がこのブロックの中にあるか（開始時刻から次の発話までの目安）
-function isNow(block: Utterance[], t: number): boolean {
-  const s = toSeconds(block[0].start_time)
-  const e = toSeconds(block[block.length - 1].start_time) + Math.max(4, Math.ceil(block[block.length - 1].text.length / 6))
-  return t >= s && t < e
+// 下の再生バー（編集ツールと同じ並び：再生・戻る・進む・位置・速度・自動スクロール）
+function PlayerBar({ file, follow, playingId, box }: { file: string; follow: boolean; playingId: string; box: React.RefObject<HTMLDivElement> }) {
+  const audio = usePlayer()
+  const mine = audio.file === file
+  const time = mine ? audio.time : 0
+  const duration = mine ? audio.duration : 0
+  // 再生中のブロックを画面に入れておく
+  useEffect(() => {
+    if (!follow || !audio.playing || !playingId) return
+    box.current?.querySelector(`[data-utt="${playingId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [follow, audio.playing, playingId, box])
+  const start = () => {
+    if (mine) { player.toggle(); return }
+    const cur = store.doc.utterances.find((u) => u.id === store.ui.current_utterance_id)
+    player.playAt(file, cur ? toSeconds(cur.start_time) : 0)
+  }
+  return (
+    <footer className="player">
+      <button className="play primary" onClick={start} title="再生・停止">{mine && audio.playing ? <Icon name="pause" /> : <Icon name="play" />}</button>
+      <button className="flat" onClick={() => player.skip(-5)} title="5秒戻る">−5秒</button>
+      <button className="flat" onClick={() => player.skip(5)} title="5秒進む">＋5秒</button>
+      <b className="now">{fromSeconds(time)}</b>
+      <input
+        className="seek"
+        type="range"
+        min={0}
+        max={duration || 1}
+        step={1}
+        value={Math.min(time, duration || 1)}
+        aria-label="再生位置"
+        style={{ '--played': `${duration ? (time / duration) * 100 : 0}%` } as React.CSSProperties}
+        onChange={(e) => player.seek(Number(e.target.value))}
+      />
+      <span className="muted">{duration ? fromSeconds(duration) : '--:--:--'}</span>
+      <select value={audio.rate} onChange={(e) => player.setRate(Number(e.target.value))} aria-label="再生速度">{[0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}倍</option>)}</select>
+      <label title="再生している発話が画面から外れないように送る"><input type="checkbox" checked={follow} onChange={(e) => display.set({ follow: e.target.checked })} />自動スクロール</label>
+    </footer>
+  )
 }
 
 function UtteranceBlock({
@@ -197,8 +266,8 @@ function UtteranceBlock({
       onClick={() => store.setUi({ current_utterance_id: first.id })}
     >
       <div className="utt-head">
-        <div className={'utt-time' + (audioFile ? ' playable' : '')} title={audioFile ? 'クリックでここから再生' : undefined} onClick={audioFile ? (e) => { e.stopPropagation(); player.playAt(audioFile, toSeconds(first.start_time)) } : undefined}>{first.start_time}</div>
         <div className="utt-speaker" title={first.speaker}>{first.speaker}</div>
+        <div className={'utt-time' + (audioFile ? ' playable' : '')} title={audioFile ? 'クリックでここから再生' : undefined} onClick={audioFile ? (e) => { e.stopPropagation(); player.playAt(audioFile, toSeconds(first.start_time)) } : undefined}>{first.start_time}</div>
       </div>
       <div className="utt-body">
         <div className="utt-textwrap">
@@ -206,7 +275,7 @@ function UtteranceBlock({
             editing === u.id ? (
               <TextEditor key={u.id} utterance={u} onDone={() => setEditing(null)} />
             ) : (
-              <span key={u.id} className="utt-text" data-utt-text={u.id} title="ダブルクリックで本文を編集" onDoubleClick={(e) => { e.stopPropagation(); setEditing(u.id) }}>
+              <span key={u.id} className="utt-text" data-utt-text={u.id} title="ダブルクリックで本文を編集" onDoubleClick={(e) => { e.stopPropagation(); pending.set(null); setEditing(u.id) }}>
                 <HighlightedText text={u.text} tags={reading ? [] : (tagsByUtt.get(u.id) ?? []).filter((t) => t.span && t.status !== 'rejected')} codeMap={codeMap} q={highlight} />
                 {' '}
               </span>
@@ -354,7 +423,9 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
 export function tagCurrentUtterance(code_id: string) {
   const ui = store.ui
   const lens = new Map(store.doc.utterances.map((u) => [u.id, u.text.length]))
-  const spans = getSelectionSpans((id) => lens.get(id) ?? 0)
+  let spans = getSelectionSpans((id) => lens.get(id) ?? 0)
+  if (spans.length === 0 && pending.state) spans = pending.state.spans.filter((sp) => lens.has(sp.utterance_id))
+  pending.set(null)
   if (spans.length > 0) {
     const group = spans.length > 1 ? newId('ex') : undefined
     store.batch(() => {

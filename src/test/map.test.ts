@@ -59,3 +59,14 @@ describe('Undo のまとめ', () => {
     expect(s.doc.codes.map((c) => c.shortcut)).toEqual([null, '1'])
   })
 })
+
+describe('語り手の区分', () => {
+  it('区分の名前を書き換えると、付けてある区分も新しい名前になる', () => {
+    const s = new Store()
+    s.apply((d) => ({ ...d, interviews: [{ id: 'i1', code: 'A', name: 'A', date: '', attrs: {}, source_file: '', created_at: '', category: 'ビギナー' }] }))
+    s.setCategories(['初参加', 'ベテラン'])
+    expect(s.doc.interviews[0].category).toBe('初参加')
+    expect(importJson(exportJson(s.doc)).interviews[0].category).toBe('初参加')
+    expect(importJson(exportJson(s.doc)).settings.categories).toEqual(['初参加', 'ベテラン'])
+  })
+})

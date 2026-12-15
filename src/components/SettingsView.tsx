@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
-import { Speaker } from '../types'
+import { Speaker, byCategory, categoriesOf } from '../types'
 import { approvalRates, suggestTags } from '../lib/ai'
 import { wipe } from '../db'
 import { SyncSettings } from './SyncBar'
@@ -60,6 +60,11 @@ export function SettingsView() {
       <h2 style={{ marginTop: 28 }}>聞き手の名前</h2>
       <div className="help" style={{ marginBottom: 6 }}>話者名にこの語を含む人を「聞き手」として緑で表示します（複数は | で区切る）。下の話者マッピングで個別に決めた話者は、そちらが優先です。</div>
       <input style={{ width: 320 }} defaultValue={doc.settings.interviewer_pattern} key={doc.settings.interviewer_pattern} onBlur={(e) => { if (e.target.value !== doc.settings.interviewer_pattern) store.applyInterviewerPattern(e.target.value) }} placeholder="例：Yamada|山田" />
+
+      <h2 style={{ marginTop: 28 }}>語り手の区分</h2>
+      <div className="help" style={{ marginBottom: 6 }}>語り手を分けておく区分の名前です（「、」か「,」で区切る。3つ以上でもかまいません）。各インタビューの区分は、書き起こし画面の左の一覧で選びます。同じ位置の名前を書き換えると、付けてある区分も新しい名前になります。</div>
+      <input style={{ width: 320 }} defaultValue={categoriesOf(doc).join('、')} key={categoriesOf(doc).join('、')} onBlur={(e) => { const next = e.target.value.split(/[、,，]/).map((x) => x.trim()).filter(Boolean); if (next.join('、') !== categoriesOf(doc).join('、')) store.setCategories(next) }} placeholder="例：ビギナー、ベテラン" />
+      <div className="help" style={{ marginTop: 4 }}>{byCategory(doc, doc.interviews).map((g) => `${g.name || '区分なし'} ${g.items.length} 本`).join(' ・ ')}</div>
 
       <h2 style={{ marginTop: 28 }}>話者のマッピング</h2>
       <div className="help" style={{ marginBottom: 6 }}>取り込み時に記憶した対応。変更すると既存の発話にも反映します。</div>

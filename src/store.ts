@@ -4,7 +4,7 @@ import { CodingDb, TableName, loadDoc, saveTables } from './db'
 import { buildInitialCodebook } from './lib/codebook'
 import {
   ClaimCell, ClaimMark, Code, DEFAULT_GROUP, Doc, ExtractRole, Interview, JournalEntry, Memo, MemoKind, MemoTarget, Settings, Tag, Theme, ThemeExtract, Utterance,
-  emptyDoc, MapState, normalizeMap, groupColor, isInterviewerName, newId, nowIso,
+  emptyDoc, MapState, normalizeMap, categoriesOf, groupColor, isInterviewerName, newId, nowIso,
 } from './types'
 import { RawUtterance, groupConsecutive } from './lib/parse'
 import { adjustSpan } from './lib/spans'
@@ -582,6 +582,20 @@ export class Store {
   }
 
   // ===== 設定 =====
+  // 区分の名前の一覧を変える。同じ位置の名前を書き換えたときは、付けてある区分も新しい名前にする
+  setCategories(next: string[]) {
+    this.apply((d) => {
+      const cur = categoriesOf(d)
+      const names = [...new Set(next.map((x) => x.trim()).filter(Boolean))]
+      const renamed = new Map<string, string>()
+      if (names.length === cur.length) cur.forEach((old, i) => { if (old !== names[i] && !names.includes(old)) renamed.set(old, names[i]) })
+      return {
+        ...d,
+        settings: { ...d.settings, categories: names },
+        interviews: d.interviews.map((i) => (i.category && renamed.has(i.category) ? { ...i, category: renamed.get(i.category) } : i)),
+      }
+    })
+  }
   updateSettings(patch: Partial<Settings>) {
     this.apply((d) => ({ ...d, settings: { ...d.settings, ...patch } }), { undoable: false })
   }

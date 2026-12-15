@@ -138,7 +138,7 @@ export function TranscriptView() {
       <div className="toolbar">
         <button className={'flat' + (d.sidebar ? ' on' : '')} title="インタビューの一覧を開く・閉じる" onClick={() => display.set({ sidebar: !d.sidebar })}><Icon name="list" /></button>
         <select className="choose" aria-label="インタビューの切り替え" value={iv.id} onChange={(e) => store.setUi({ current_interview_id: e.target.value, current_utterance_id: null })}>
-          {doc.interviews.map((i) => <option key={i.id} value={i.id}>{i.name || i.code}{i.date ? `（${i.date.slice(5).replace('-', '/')}）` : ''}</option>)}
+          {doc.interviews.map((i) => <option key={i.id} value={i.id}>{i.name || i.code}{i.date ? `（${i.date.slice(5).replace('-', '/')}）` : ''}{i.category ? `〔${i.category}〕` : ''}</option>)}
         </select>
         <span className="seg">
           {(

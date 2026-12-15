@@ -180,6 +180,15 @@ class ServerSync {
     }
   }
 
+  // 未保存の変更を書き込んでから、ローカルのサーバを止める
+  async quit(): Promise<boolean> {
+    if (this.writeTimer) { clearTimeout(this.writeTimer); this.writeTimer = null }
+    if (this.dirty) await this.writeNow()
+    if (this.dirty) return false // 保存できていないなら止めない
+    const r = await fetch('/api/quit', { method: 'POST', headers: HEADERS, body: '{}' }).catch(() => null)
+    return !!r?.ok
+  }
+
   async backupNow(): Promise<string | null> {
     const r = await fetch('/api/backup', { method: 'POST', headers: HEADERS, body: '{}' })
     return r.ok ? ((await r.json()) as { name: string | null }).name : null

@@ -15,6 +15,7 @@ export interface Interview {
   audio_checked?: boolean // 音声と照合した
   audio_file?: string // 対応する音声ファイル名
   case_note?: string // その人の語り全体についての分析メモ
+  category?: string // 語り手の区分（ビギナー／ベテラン など）。名前の一覧は Settings.categories
 }
 
 export interface Utterance {
@@ -146,6 +147,7 @@ export interface Settings {
   group_colors: Record<string, string>
   interviewer_pattern: string // 聞き手の話者名に含まれる語（正規表現、| 区切り可）
   map?: MapState // テーママップの配置・関係線・保存した版
+  categories?: string[] // 語り手の区分の名前（並び順）
 }
 
 // ===== テーママップ（thematic map）=====
@@ -252,4 +254,24 @@ export function isInterviewerName(name: string, pattern: string): boolean {
     try { if (new RegExp(p, 'i').test(name)) return true } catch { if (name.toLowerCase().includes(p.toLowerCase())) return true }
   }
   return /interviewer|聞き手|インタビュア/i.test(name)
+}
+
+// ===== 語り手の区分（ビギナー／ベテラン など）=====
+export const DEFAULT_CATEGORIES = ['ビギナー', 'ベテラン']
+const CATEGORY_COLORS = ['#2a9d8f', '#e08a2e', '#8a6fd1', '#c0577a', '#5b8def', '#7a9a3a']
+export function categoriesOf(doc: { settings: Settings }): string[] {
+  const c = doc.settings.categories
+  return Array.isArray(c) ? c.filter((x) => typeof x === 'string' && x.trim()) : DEFAULT_CATEGORIES
+}
+export function categoryColor(doc: { settings: Settings }, name: string | undefined): string {
+  const i = name ? categoriesOf(doc).indexOf(name) : -1
+  return i < 0 ? '#8a949c' : CATEGORY_COLORS[i % CATEGORY_COLORS.length]
+}
+// 区分ごとにインタビューを並べる（区分の並び順 → 区分なし。区分の中は元の順）
+export function byCategory<T extends { category?: string }>(doc: { settings: Settings }, list: T[]): { name: string; items: T[] }[] {
+  const cats = categoriesOf(doc)
+  const out = cats.map((name) => ({ name, items: list.filter((x) => x.category === name) }))
+  const rest = list.filter((x) => !x.category || !cats.includes(x.category))
+  if (rest.length) out.push({ name: '', items: rest })
+  return out.filter((g) => g.items.length > 0)
 }

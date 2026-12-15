@@ -48,18 +48,19 @@ export function quotesToMarkdown(title: string, rows: QuoteRow[]): string {
       lines.push(`## ${r.code_label}`, '')
       lastCode = r.code_label
     }
-    lines.push(`- **${r.interview.code}**（${r.utterance.start_time}・${r.utterance.speaker}）${(r.group_text ?? boldSpan(r.utterance.text, r.tag.span)).replace(/\n/g, ' ')}`)
+    lines.push(`- **${r.interview.code}**（${r.interview.category ? r.interview.category + '・' : ''}${r.utterance.start_time}・${r.utterance.speaker}）${(r.group_text ?? boldSpan(r.utterance.text, r.tag.span)).replace(/\n/g, ' ')}`)
     if (r.tag.note) lines.push(`  - note: ${r.tag.note}`)
   }
   return lines.join('\n') + '\n'
 }
 
 export function quotesToCsv(rows: QuoteRow[]): string {
-  const head = ['code', 'interview', 'time', 'speaker', 'text', 'span_text', 'note', 'status'].join(',')
+  const head = ['code', 'interview', 'category', 'time', 'speaker', 'text', 'span_text', 'note', 'status'].join(',')
   const body = rows.map((r) =>
     [
       r.code_label,
       r.interview.code,
+      r.interview.category ?? '',
       r.utterance.start_time,
       r.utterance.speaker,
       r.group_text ?? r.utterance.text,
@@ -92,6 +93,7 @@ export function interviewToDigestMarkdown(doc: Doc, interview_id: string): strin
 
   const lines: string[] = [`# 発言集：${iv.code} ${iv.name}`, '']
   lines.push(`- 日付：${iv.date}`)
+  if (iv.category) lines.push(`- 区分：${iv.category}`)
   for (const [k, v] of Object.entries(iv.attrs)) if (v) lines.push(`- ${k}：${v}`)
   if (memos.length) {
     lines.push('', '## メモ', '')

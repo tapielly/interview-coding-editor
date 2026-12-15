@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { byCategory, categoriesOf, categoryColor } from '../types'
 import { uniqueExtracts } from '../lib/analysis'
 import { store, useStore } from '../store'
 import { ImportDialog } from './ImportDialog'
@@ -33,6 +34,9 @@ export function InterviewList() {
     return m
   }, [doc.interviews, doc.utterances, doc.tags])
 
+  const cats = categoriesOf(doc)
+  const groups = byCategory(doc, doc.interviews)
+  const grouped = doc.interviews.some((i) => i.category && cats.includes(i.category))
   return (
     <div className="col-left">
       <div className="pane-head">
@@ -42,7 +46,9 @@ export function InterviewList() {
         <button className={'small' + (server.active ? ' flat' : ' primary')} onClick={() => setImporting(true)} title="ファイルを1つ選ぶか、貼り付けて取り込む"><Icon name="plus" size={15} /></button>
       </div>
       {doc.interviews.length === 0 && <div className="empty">まだありません。{server.active ? '「取り込み」で書き起こしをまとめて読み込めます。' : '「＋」から書き起こしを読み込んでください。'}</div>}
-      {doc.interviews.map((iv) => {
+      {groups.map((g) => <Fragment key={g.name || '-'}>
+        {grouped && <div className="cat-head"><span style={{ color: categoryColor(doc, g.name) }}>{g.name || '区分なし'}</span> {g.items.length}</div>}
+        {g.items.map((iv) => {
         const c = counts.get(iv.id)!
         return (
           <div
@@ -58,11 +64,16 @@ export function InterviewList() {
             </div>
             <div className="meta iv-checks" onClick={(e) => e.stopPropagation()}>
               <label title="コーディングの前に、最初から最後まで一度読んだ"><input type="checkbox" checked={!!iv.read_through} onChange={(e) => store.updateInterview(iv.id, { read_through: e.target.checked })} />通読</label>
+              {cats.length > 0 && <select className="cat-pick" aria-label="区分" title="語り手の区分" value={iv.category && cats.includes(iv.category) ? iv.category : ''} style={{ color: categoryColor(doc, iv.category) }} onChange={(e) => store.updateInterview(iv.id, { category: e.target.value || undefined })}>
+                <option value="">区分なし</option>
+                {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>}
               <button className="small" onClick={() => setEditing(iv.id)}>属性</button>
             </div>
           </div>
         )
       })}
+      </Fragment>)}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
       {folder && <FolderImport onClose={() => setFolder(false)} />}
       {editing && <InterviewForm interview_id={editing} onClose={() => setEditing(null)} />}

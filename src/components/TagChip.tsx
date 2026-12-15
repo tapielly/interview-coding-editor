@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Code, inkOn, Tag } from '../types'
+import { categoryColor, Code, inkOn, Tag } from '../types'
 import { store } from '../store'
 
 // タグチップ：クリックで note 編集・削除。origin=ai は「候補」表示で承認／却下ボタンを持つ
@@ -53,4 +53,11 @@ export function TagChip({ tag, code, utteranceText }: { tag: Tag; code: Code | u
       )}
     </span>
   )
+}
+
+// 語り手の区分（ビギナー／ベテラン など）の小さなラベル
+export function CategoryBadge({ name }: { name?: string }) {
+  if (!name) return null
+  const c = categoryColor(store.doc, name)
+  return <span className="cat-badge" style={{ color: c, borderColor: c }}>{name}</span>
 }

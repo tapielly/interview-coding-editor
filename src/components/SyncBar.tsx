@@ -74,6 +74,14 @@ function ServerSettings() {
         <button className="small" onClick={async () => setMsg((await serverSync.backupNow()) ? '控えを取りました' : '控えを取れませんでした')}>いま控えを取る</button>
         {msg && <span className="help">{msg}</span>}
       </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+        <button className="small" onClick={async () => {
+          if (!confirm('ツールを終了しますか？（保存してから、起動した黒い画面のプログラムを止めます）')) return
+          if (await serverSync.quit()) document.body.innerHTML = '<div style="padding:48px;font-size:16px">保存して終了しました。このタブと、起動した黒い画面は閉じてかまいません。</div>'
+          else setMsg('保存できていないので、終了しませんでした')
+        }}>ツールを終了</button>
+        <span className="help">起動した黒い画面で Enter を押しても終了できます。</span>
+      </div>
       {s.lastSynced > 0 && <div className="help" style={{ marginTop: 4 }}>最終保存：{new Date(s.lastSynced).toLocaleString()}</div>}
     </div>
   )

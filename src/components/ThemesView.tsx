@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { store, useStore } from '../store'
-import { Doc, ExtractRole, inkOn, MemoKind, Theme } from '../types'
+import { byCategory, categoriesOf, Doc, ExtractRole, inkOn, MemoKind, Theme } from '../types'
+import { CategoryBadge } from './TagChip'
 import { countByCode } from '../lib/analysis'
 import { domainSummaryHints, Extract, extractLines, indexExtracts, memoKinds, themeTree } from '../lib/themes'
 import { BlurField } from './JournalView'
@@ -104,13 +105,27 @@ export function ThemeDetail({ doc, theme, extracts }: Props & { extracts: Extrac
 function Review({ doc, theme, extracts: { included, excluded } }: Props & { extracts: Extracts }) {
   const [role, setRole] = useState('all')
   const [iv, setIv] = useState('')
-  const filtered = included.filter(x => (!iv || x.interview.id === iv) && (role === 'all' || x.role === role))
+  const [cat, setCat] = useState('all')
+  const cats = categoriesOf(doc)
+  const catOf = (x: Extract) => (x.interview.category && cats.includes(x.interview.category) ? x.interview.category : '')
+  const used = byCategory(doc, doc.interviews).length > 1 || doc.interviews.some(i => i.category)
+  const filtered = included.filter(x => (!iv || x.interview.id === iv) && (role === 'all' || x.role === role) && (cat === 'all' || catOf(x) === cat))
   const count = (r: string) => included.filter(x => x.role === r).length
   const ivs = new Set(included.map(x => x.interview.id)).size
   return <div className="section">
     <h3>見直し（レベル1）</h3>
     <div className="help">抜粋 {included.length} 件（インタビュー {ivs} 本）　｜　支持 {count('support')} ・ 緊張・反例 {count('tension')} ・ 未検討 {count('')}</div>
+    {used && <div className="help cat-line">{[...cats, ''].map(c => {
+      const rows = included.filter(x => catOf(x) === c)
+      if (!c && rows.length === 0) return null
+      return <span key={c || '-'}><CategoryBadge name={c || undefined} />{!c && '区分なし'} 抜粋 {rows.length} 件（{new Set(rows.map(x => x.interview.id)).size} 本）　支持 {rows.filter(x => x.role === 'support').length}・緊張・反例 {rows.filter(x => x.role === 'tension').length}</span>
+    })}</div>}
     <div className="ta-row">
+      {used && <select aria-label="区分で絞り込む" value={cat} onChange={e => setCat(e.target.value)}>
+        <option value="all">すべての区分</option>
+        {cats.map(c => <option key={c} value={c}>{c}</option>)}
+        <option value="">区分なし</option>
+      </select>}
       <select aria-label="役割で絞り込む" value={role} onChange={e => setRole(e.target.value)}>
         <option value="all">すべて</option>
         {roles.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -139,7 +154,7 @@ function Passage({ item, context = 0 }: { item: Extract; context?: number; doc?:
   const many = rows.length > 1
   return <>
     <div className="ta-row help">
-      {u.starred && '★'} {interview.code} ・ {u.start_time} ・ {u.speaker}
+      {u.starred && '★'} {interview.code} <CategoryBadge name={interview.category} /> ・ {u.start_time} ・ {u.speaker}
       <span className="chip" style={{ background: code.color, color: inkOn(code.color) }}>{code.short_id} {code.label}</span>
       {tag.status === 'candidate' && '候補タグ'}
       {item.include === true && '個別追加'}

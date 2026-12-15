@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import sys
 import threading
@@ -339,6 +340,9 @@ class Handler(BaseHTTPRequestHandler):
                         backup_current()
                     atomic_write(DATA, raw)
                 return self.send_json({"version": version_of(raw)})
+            if url.path == "/api/quit":
+                self.send_json({"ok": True})
+                return STOP.set()
             if url.path == "/api/backup":
                 with LOCK:
                     name = backup_current(force=True, label="manual")
@@ -365,6 +369,28 @@ def start(port: int) -> Server:
     raise SystemExit(f"空いているポートが見つかりません: {last}")
 
 
+STOP = threading.Event()
+
+
+def on_signal(*_):
+    # 2回目は、後片付けを待たずにすぐ終わる
+    if STOP.is_set():
+        os._exit(0)
+    STOP.set()
+
+
+def watch_keys():
+    """黒い画面で Enter（または q + Enter）を押しても終われるようにする。"""
+    try:
+        if not sys.stdin or not sys.stdin.isatty():
+            return
+        for _ in sys.stdin:
+            break
+        STOP.set()
+    except (OSError, ValueError):
+        pass
+
+
 def main():
     if sys.version_info < (3, 10):
         raise SystemExit("Python 3.10 以上が必要です。")
@@ -381,16 +407,34 @@ def main():
     print("データ:", DATA)
     if others:
         print("注意: 別の PC でも開いているようです →", ", ".join(others))
-    print("終了するには、ブラウザのタブを閉じてからこの画面で Ctrl+C を押します。")
+    print("終了するには: この画面で Enter を押す（Ctrl+C でも可）。または画面の「設定・AI」→「ツールを終了」。", flush=True)
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), on_signal)
+            except (OSError, ValueError):
+                pass
+    # サーバは別スレッドで動かし、この本体は「終了の合図」だけを待つ（どの合図でも確実に止まるように）
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=watch_keys, daemon=True).start()
     if "--no-browser" not in sys.argv:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
-        srv.serve_forever()
+        while not STOP.wait(0.3):
+            pass
     except KeyboardInterrupt:
         pass
-    finally:
-        PRESENCE.close()
-        srv.server_close()
+    print("終了します…", flush=True)
+    # 後片付けが Drive の都合などで固まっても、3秒で必ず終わる
+    guard = threading.Timer(3, lambda: os._exit(0))
+    guard.daemon = True
+    guard.start()
+    PRESENCE.close()
+    srv.shutdown()
+    srv.server_close()
+    print("終了しました。この画面は閉じてかまいません。", flush=True)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, groupColor, groupsOf } from '../types'
 import { extractText, similarCodes, uniqueExtracts } from '../lib/analysis'
+import { CategoryBadge } from './TagChip'
+import { byCategory } from '../types'
 
 // グループの見出し：名前の変更・色・並べ替え・削除
 export function GroupHead({ name, count }: { name: string; count: number }) {
@@ -123,9 +125,13 @@ export function CodeDetail({ code }: { code: Code }) {
 
       <div className="section">
         <h3>このコードを付けた抜粋（{hits.length}）</h3>
+        {doc.interviews.some((i) => i.category) && <div className="help cat-line">{byCategory(doc, doc.interviews).map((g) => {
+          const ids = new Set(g.items.map((i) => i.id)); const rows = hits.filter((h) => ids.has(h.u.interview_id))
+          return <span key={g.name || '-'}><CategoryBadge name={g.name || undefined} />{!g.name && '区分なし'} {rows.length} 件（{new Set(rows.map((h) => h.u.interview_id)).size} 本）</span>
+        })}</div>}
         {hits.map((h) => (
           <div key={h.tag.id} className="hit" onClick={() => store.setUi({ view: 'transcript', current_interview_id: h.u.interview_id, current_utterance_id: h.u.id, filter: 'full', search: '' })}>
-            <div className="meta">{h.iv?.code} ・ {h.u.start_time} ・ {h.u.speaker}{h.tag.status === 'candidate' ? ' ・ 候補' : ''}{h.tag.note ? ' ・ note: ' + h.tag.note : ''}</div>
+            <div className="meta">{h.iv?.code} <CategoryBadge name={h.iv?.category} /> ・ {h.u.start_time} ・ {h.u.speaker}{h.tag.status === 'candidate' ? ' ・ 候補' : ''}{h.tag.note ? ' ・ note: ' + h.tag.note : ''}</div>
             <div>{h.tag.group_id ? extractText(doc, h.tag).text : h.tag.span ? <>{h.u.text.slice(0, h.tag.span[0])}<b>{h.u.text.slice(h.tag.span[0], h.tag.span[1])}</b>{h.u.text.slice(h.tag.span[1])}</> : h.u.text}</div>
           </div>
         ))}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { store, useStore } from '../store'
+import { categoriesOf } from '../types'
 
 export const ATTR_KEYS = ['所属', '参加回数', '発表有無', '同行者', '懇親会', '外伝']
 
@@ -13,6 +14,8 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
   const [attrs, setAttrs] = useState<Record<string, string>>({ ...(iv?.attrs ?? {}) })
   const [extraKey, setExtraKey] = useState('')
   const [caseNote, setCaseNote] = useState(iv?.case_note ?? '')
+  const [category, setCategory] = useState(iv?.category ?? '')
+  const cats = categoriesOf(doc)
   if (!iv) return null
   const keys = [...ATTR_KEYS, ...Object.keys(attrs).filter((k) => !ATTR_KEYS.includes(k))]
   return (
@@ -26,6 +29,11 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
           <input value={name} onChange={(e) => setName(e.target.value)} />
           <label>日付</label>
           <input value={date} onChange={(e) => setDate(e.target.value)} placeholder="2026-10-xx" />
+          <label>区分</label>
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">区分なし</option>
+            {[...cats, ...(category && !cats.includes(category) ? [category] : [])].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
           {keys.map((k) => (
             <FragmentRow key={k} k={k} v={attrs[k] ?? ''} onChange={(v) => setAttrs({ ...attrs, [k]: v })} />
           ))}
@@ -43,7 +51,7 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
           <button className="danger" onClick={() => { if (confirm(`インタビュー ${iv.code} を削除しますか？発話とタグも消えます（Undo 可）`)) { store.deleteInterview(iv.id); onClose() } }}>削除</button>
           <span style={{ flex: 1 }} />
           <button onClick={onClose}>キャンセル</button>
-          <button className="primary" onClick={() => { store.updateInterview(iv.id, { code, name, date, attrs, case_note: caseNote }); onClose() }}>保存</button>
+          <button className="primary" onClick={() => { store.updateInterview(iv.id, { code, name, date, attrs, case_note: caseNote, category: category || undefined }); onClose() }}>保存</button>
         </div>
       </div>
     </div>

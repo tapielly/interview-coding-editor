@@ -3,7 +3,7 @@ import { store, useStore } from '../store'
 import { buildMatrix, codeRows, themeRows } from '../lib/analysis'
 import { matrixToCsv } from '../lib/exporters'
 import { downloadText } from '../lib/download'
-import { ClaimMark } from '../types'
+import { byCategory, categoryColor, ClaimMark } from '../types'
 
 const MARKS: ClaimMark[] = ['', '○', '△', '×', '—']
 
@@ -18,13 +18,22 @@ export function MatrixView() {
   const rowLabel = (id: string) => (mode === 'code' ? (() => { const c = doc.codes.find((x) => x.id === id); return c ? `${c.short_id} ${c.label}` : id })() : doc.themes.find((t) => t.id === id)?.label ?? id)
   const rowColor = (id: string) => (mode === 'code' ? doc.codes.find((x) => x.id === id)?.color : undefined)
 
+  // 区分ごとに列を並べる
+  const groups = byCategory(doc, doc.interviews)
+  const ivs = groups.flatMap((g) => g.items)
+  const split = doc.interviews.some((i) => i.category)
+  const groupHead = split && <tr>
+    <th></th>
+    {groups.map((g) => <th key={g.name || '-'} colSpan={g.items.length} className="cat-col" style={{ color: categoryColor(doc, g.name) }}>{g.name || '区分なし'}</th>)}
+  </tr>
+
   const openTags = open ? matrix.get(open.rowId)?.get(open.ivId)?.tag_ids ?? [] : []
   const utts = new Map(doc.utterances.map((u) => [u.id, u]))
 
   const exportCsv = () => {
     const csv = matrixToCsv(
       rows.map((r) => ({ id: r.id, label: rowLabel(r.id) })),
-      doc.interviews.map((i) => ({ id: i.id, label: i.code })),
+      ivs.map((i) => ({ id: i.id, label: i.category ? `${i.code}（${i.category}）` : i.code })),
       (r, c) => { const cell = matrix.get(r)?.get(c); return cell ? `${cell.confirmed}${cell.candidate ? `(${cell.candidate})` : ''}` : '' },
     )
     downloadText(`matrix_${mode}.csv`, csv, 'text/csv;charset=utf-8')
@@ -42,10 +51,12 @@ export function MatrixView() {
       </div>
       <table className="matrix">
         <thead>
+          {groupHead}
           <tr>
             <th></th>
-            {doc.interviews.map((iv) => <th key={iv.id}>{iv.code}</th>)}
+            {ivs.map((iv) => <th key={iv.id}>{iv.code}</th>)}
             <th>計</th>
+            {split && groups.map((g) => <th key={g.name || '-'} style={{ color: categoryColor(doc, g.name) }} title="抜粋の数（その区分で、1件以上ある人の数）">{g.name || '区分なし'}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -56,7 +67,7 @@ export function MatrixView() {
             return (
               <tr key={r.id}>
                 <td className="rowhead"><span className="swatch" style={{ background: rowColor(r.id), display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 4 }} />{rowLabel(r.id)}</td>
-                {doc.interviews.map((iv) => {
+                {ivs.map((iv) => {
                   const cell = row.get(iv.id)
                   return (
                     <td key={iv.id} className="cell" onClick={() => setOpen({ rowId: r.id, ivId: iv.id })} style={{ background: cell?.confirmed ? `rgba(47,128,237,${Math.min(0.08 + cell.confirmed * 0.06, 0.5)})` : undefined }}>
@@ -66,6 +77,11 @@ export function MatrixView() {
                   )
                 })}
                 <td><b>{total || ''}</b>{totalC ? <span className="cand">({totalC})</span> : null}</td>
+                {split && groups.map((g) => {
+                  const n = g.items.reduce((a, iv) => a + (row.get(iv.id)?.confirmed ?? 0), 0)
+                  const people = g.items.filter((iv) => (row.get(iv.id)?.confirmed ?? 0) > 0).length
+                  return <td key={g.name || '-'} className="cat-sum">{n ? <>{n}<span className="cand">（{people}/{g.items.length}人）</span></> : ''}</td>
+                })}
               </tr>
             )
           })}
@@ -100,12 +116,12 @@ export function MatrixView() {
         {doc.themes.length === 0 && <div className="help">テーマを作るとここに行が出ます。</div>}
         {doc.themes.length > 0 && (
           <table className="matrix">
-            <thead><tr><th></th>{doc.interviews.map((iv) => <th key={iv.id}>{iv.code}</th>)}</tr></thead>
+            <thead>{groupHead}<tr><th></th>{ivs.map((iv) => <th key={iv.id}>{iv.code}</th>)}</tr></thead>
             <tbody>
               {doc.themes.map((t) => (
                 <tr key={t.id}>
                   <td className="rowhead">{t.label}</td>
-                  {doc.interviews.map((iv) => {
+                  {ivs.map((iv) => {
                     const cur = doc.claims.find((c) => c.theme_id === t.id && c.interview_id === iv.id)?.mark ?? ''
                     return (
                       <td key={iv.id}>

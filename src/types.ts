@@ -145,7 +145,22 @@ export interface Settings {
   groups: string[] // コードのグループの並び
   group_colors: Record<string, string>
   interviewer_pattern: string // 聞き手の話者名に含まれる語（正規表現、| 区切り可）
+  map?: MapState // テーママップの配置・関係線・保存した版
 }
+
+// ===== テーママップ（thematic map）=====
+export interface MapNode { id: string; kind: 'theme' | 'sub' | 'code'; label: string; lines: string[]; color: string; candidate: boolean; x: number; y: number; w: number; h: number }
+export interface MapEdge { id: string; a: string; b: string; kind: 'sub' | 'code' | 'link'; label: string }
+export interface MapData { nodes: MapNode[]; edges: MapEdge[]; trayY?: number }
+export interface MapLink { id: string; a: string; b: string; label: string } // テーマ同士の関係（対立する、前提になる、など）
+export interface MapSnapshot { id: string; name: string; created_at: string; data: MapData }
+export interface MapState {
+  pos: Record<string, { x: number; y: number }> // 自分で動かしたノードの位置
+  links: MapLink[]
+  snapshots: MapSnapshot[] // 初期のマップ → 発展 → 最終、と変化を残す
+  show_codes: boolean
+}
+export const EMPTY_MAP: MapState = { pos: {}, links: [], snapshots: [], show_codes: true }
 
 export interface Doc {
   interviews: Interview[]

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { store, useStore } from '../store'
 import { Doc, ExtractRole, MemoKind, Theme } from '../types'
 import { countByCode } from '../lib/analysis'
@@ -17,12 +17,12 @@ const questions = [
   'テーマ全体はこの話題についてどんな話を明らかにするか',
 ]
 
-function NewTheme() {
+export function NewTheme() {
   const [name, setName] = useState('')
   return <form className="ta-row ta-new" onSubmit={e => {
     e.preventDefault()
     if (!name.trim()) return
-    store.setUi({ selected_theme_id: store.addTheme(name.trim(), []) })
+    store.setUi({ view: 'themes', map_open: false, selected_theme_id: store.addTheme(name.trim(), []) })
     setName('')
   }}>
     <input aria-label="テーマ候補の名前" placeholder="候補の名前" value={name} onChange={e => setName(e.target.value)} />
@@ -30,41 +30,10 @@ function NewTheme() {
   </form>
 }
 
-export function ThemesView() {
-  const { doc, ui } = useStore()
-  const tree = useMemo(() => themeTree(doc), [doc.themes])
-  const theme = doc.themes.find(t => t.id === ui.selected_theme_id) ?? tree[0]?.theme
-  const resolve = useMemo(() => indexExtracts(doc), [doc])
-  const extracts = useMemo(() => theme && resolve(theme.id, true), [resolve, theme])
-  const rows = useMemo(() => tree.map(row => {
-    const data = row.theme === theme && extracts ? extracts : resolve(row.theme.id)
-    return { ...row, spread: extractSpread(data.included) }
-  }), [tree, resolve, theme, extracts])
-  return <div className="ta themes-view">
-    <aside>
-      <div className="pane-head">テーマ</div>
-      <NewTheme />
-      {rows.map(({ theme: t, depth, spread: { support } }) =>
-        <button key={t.id} className="ta-item" aria-current={t.id === theme?.id}
-          style={{ paddingLeft: 12 + depth * 16 }} onClick={() => store.setUi({ selected_theme_id: t.id })}>
-          <b>{t.label}</b>
-          <span className="help">{t.status === 'theme' ? '● 確定' : '○ 候補'}　支持 {support.interviews}人・{support.count}件</span>
-        </button>)}
-      {rows.length > 0 && <p className="help ta-body">支持には未設定も含みます。人数はインタビューの本数です。</p>}
-    </aside>
-    {theme && extracts ? <ThemeDetail key={theme.id} doc={doc} theme={theme} extracts={extracts} /> :
-      <section className="ta-body">
-        <h3>コードからテーマを作る</h3>
-        <p>コードブックでコードを選んでテーマ候補を作れます。左の名前欄から空の候補を作り、後でコードや抜粋を足してもかまいません。</p>
-        <button onClick={() => store.setUi({ view: 'codebook' })}>コードブックへ</button>
-      </section>}
-  </div>
-}
-
 type Props = { theme: Theme; doc: Doc }
-type Extracts = ReturnType<ReturnType<typeof indexExtracts>>
+export type Extracts = ReturnType<ReturnType<typeof indexExtracts>>
 
-function ThemeDetail({ doc, theme, extracts }: Props & { extracts: Extracts }) {
+export function ThemeDetail({ doc, theme, extracts }: Props & { extracts: Extracts }) {
   const [deleting, setDeleting] = useState(false)
   const update = (patch: Partial<Theme>) => store.updateTheme(theme.id, patch)
   const counts = countByCode(doc.tags)

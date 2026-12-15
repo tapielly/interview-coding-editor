@@ -2,9 +2,9 @@
 import { useSyncExternalStore } from 'react'
 import type { SelectionSpan } from './selection'
 
-export interface Display { dark: boolean; font: number; leading: number; gap: number; sidebar: boolean; follow: boolean }
+export interface Display { dark: boolean; font: number; leading: number; gap: number; sidebar: boolean; codes: boolean; follow: boolean }
 const KEY = 'coding-tool:display'
-const DEFAULTS: Display = { dark: true, font: 15, leading: 1.7, gap: 4, sidebar: true, follow: true }
+const DEFAULTS: Display = { dark: true, font: 15, leading: 1.7, gap: 4, sidebar: true, codes: true, follow: true }
 
 function load(): Display {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS }

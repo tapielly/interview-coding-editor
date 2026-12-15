@@ -58,7 +58,7 @@ export function CodebookPanel() {
       <div className="pane-head">
         コード
         <span className="spacer" />
-        <button className="small flat" onClick={() => store.setUi({ view: 'codebook' })}>整理する</button>
+        <button className="small flat" onClick={() => store.setUi({ view: 'codebook', map_open: false })}>整理する</button>
       </div>
       <div className="code-tools">
         <label className="field">
@@ -107,7 +107,7 @@ export function CodebookPanel() {
         className={'code-item' + (child ? ' child' : '') + (ui.selected_code_id === code.id ? ' selected' : '')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => tagCurrentUtterance(code.id)}
-        onContextMenu={(e) => { e.preventDefault(); store.setUi({ selected_code_id: code.id, view: 'codebook' }) }}
+        onContextMenu={(e) => { e.preventDefault(); store.setUi({ selected_code_id: code.id, view: 'codebook', map_open: false }) }}
         title={`${code.label}\n${code.description}\n左クリック：タグ付け／右クリック：コードの詳細`}
       >
         <span className="swatch" style={{ background: code.color }} />

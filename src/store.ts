@@ -4,7 +4,7 @@ import { CodingDb, TableName, loadDoc, saveTables } from './db'
 import { buildInitialCodebook } from './lib/codebook'
 import {
   ClaimCell, ClaimMark, Code, DEFAULT_GROUP, Doc, ExtractRole, Interview, JournalEntry, Memo, MemoKind, MemoTarget, Settings, Tag, Theme, ThemeExtract, Utterance,
-  emptyDoc, groupColor, isInterviewerName, newId, nowIso,
+  emptyDoc, EMPTY_MAP, MapState, groupColor, isInterviewerName, newId, nowIso,
 } from './types'
 import { RawUtterance, groupConsecutive } from './lib/parse'
 import { adjustSpan } from './lib/spans'
@@ -14,6 +14,7 @@ type Listener = () => void
 interface UiState {
   view: 'transcript' | 'codebook' | 'themes' | 'matrix' | 'journal' | 'export' | 'settings'
   selected_theme_id: string | null
+  map_open: boolean // コードとテーマの画面で、右側にテーママップを出しているか
   reading_mode: boolean // コード・ハイライト・候補を隠して読み直す
   current_interview_id: string | null
   current_utterance_id: string | null
@@ -48,6 +49,7 @@ export class Store {
     current_utterance_id: null,
     selected_code_id: null,
     selected_theme_id: null,
+    map_open: false,
     reading_mode: false,
     filter: 'all',
     search: '',
@@ -520,6 +522,16 @@ export class Store {
   }
 
   // ===== 分析の前提・日誌 =====
+  // テーママップの配置・関係線・保存した版
+  updateMap(fn: (m: MapState) => MapState, log?: string) {
+    this.apply((d) => {
+      const cur = { ...EMPTY_MAP, ...(d.settings.map ?? {}) }
+      const next = fn(cur)
+      if (next === cur) return d
+      const out: Doc = { ...d, settings: { ...d.settings, map: next } }
+      return log ? withLog(out, 'map', 'map', log) : out
+    })
+  }
   setPremise(key: string, value: string) {
     this.apply((d) => (d.premises[key] === value ? d : withLog({ ...d, premises: { ...d.premises, [key]: value } }, 'premise:' + key, 'edit', `分析の前提「${key}」を更新`)))
   }

@@ -3,20 +3,18 @@ import { store, useStore } from './store'
 import { InterviewList } from './components/InterviewList'
 import { TranscriptView, tagCurrentUtterance } from './components/TranscriptView'
 import { CodebookPanel } from './components/CodebookPanel'
-import { CodebookView } from './components/CodebookView'
+import { AnalysisView } from './components/AnalysisView'
 import { MatrixView } from './components/MatrixView'
 import { ExportView } from './components/ExportView'
 import { SettingsView } from './components/SettingsView'
 import { SyncBar } from './components/SyncBar'
-import { ThemesView } from './components/ThemesView'
 import { JournalView } from './components/JournalView'
 import { Icon } from './components/Icons'
 import { display, useDisplay } from './lib/display'
 
 const VIEWS = [
   ['transcript', '書き起こし'],
-  ['codebook', 'コードブック'],
-  ['themes', 'テーマ'],
+  ['codebook', 'コードとテーマ'],
   ['matrix', '横断'],
   ['journal', '前提・日誌'],
   ['export', '書き出し'],
@@ -135,7 +133,7 @@ export default function App() {
         <div className="brand"><span className="logo"><Icon name="tag" size={19} /></span>分析ノート</div>
         <span className="tabs">
           {VIEWS.map(([k, label]) => (
-            <button key={k} className={ui.view === k ? 'active' : ''} onClick={() => store.setUi({ view: k })}>{label}</button>
+            <button key={k} className={ui.view === k || (k === 'codebook' && ui.view === 'themes') ? 'active' : ''} onClick={() => store.setUi({ view: k })}>{label}</button>
           ))}
         </span>
         <span className="spacer" />
@@ -148,9 +146,8 @@ export default function App() {
         <button className="flat" title="配色を切り替え" onClick={() => display.set({ dark: !d.dark })}><Icon name={d.dark ? 'sun' : 'moon'} /></button>
       </header>
       <div className="main">
-        {ui.view === 'transcript' && (<>{(d.sidebar || !ui.current_interview_id) && <InterviewList />}<TranscriptView /><CodebookPanel /></>)}
-        {ui.view === 'codebook' && <CodebookView />}
-        {ui.view === 'themes' && <ThemesView />}
+        {ui.view === 'transcript' && (<>{(d.sidebar || !ui.current_interview_id) && <InterviewList />}<TranscriptView />{d.codes && <CodebookPanel />}</>)}
+        {(ui.view === 'codebook' || ui.view === 'themes') && <AnalysisView />}
         {ui.view === 'matrix' && <MatrixView />}
         {ui.view === 'journal' && <JournalView />}
         {ui.view === 'export' && <ExportView />}

@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { Store } from '../store'
+import { buildMap, wrap } from '../lib/map'
+import { exportJson, importJson } from '../lib/json'
+
+describe('テーママップ', () => {
+  it('テーマ・サブテーマ・コードと、どこにも入っていないコードを図にする', () => {
+    const s = new Store()
+    const a = s.addCode({ label: 'あ' }), b = s.addCode({ label: 'い' }), c = s.addCode({ label: 'う' })
+    const t1 = s.addTheme('親', [a])
+    const t2 = s.addTheme('子', [b], '', { parent_id: t1 })
+    const m = buildMap(s.doc)
+    expect(m.nodes.find((n) => n.id === t1)?.kind).toBe('theme')
+    expect(m.nodes.find((n) => n.id === t2)?.kind).toBe('sub')
+    expect(m.nodes.filter((n) => n.kind === 'code')).toHaveLength(3)
+    expect(m.edges.map((e) => e.kind).sort()).toEqual(['code', 'code', 'sub'])
+    expect(m.trayY).toBeDefined() // 「う」はどのテーマにも入っていない
+    expect(m.nodes.find((n) => n.id === c)!.y).toBeGreaterThan(m.trayY!)
+  })
+  it('動かした位置・関係線・保存した版は JSON の往復で残り、コードを隠せる', () => {
+    const s = new Store()
+    const a = s.addCode({ label: 'あ' })
+    const t1 = s.addTheme('一', [a]), t2 = s.addTheme('二', [])
+    s.updateMap((m) => ({ ...m, pos: { [t1]: { x: 500, y: 400 } }, links: [{ id: 'l1', a: t1, b: t2, label: '対立する' }] }))
+    s.updateMap((m) => ({ ...m, snapshots: [{ id: 's1', name: '初期', created_at: '2026-01-01T00:00:00Z', data: buildMap(s.doc) }] }), 'テーママップを保存「初期」')
+    const back = importJson(exportJson(s.doc))
+    const m = buildMap(back)
+    expect(m.nodes.find((n) => n.id === t1)).toMatchObject({ x: 500, y: 400 })
+    expect(m.edges.find((e) => e.kind === 'link')?.label).toBe('対立する')
+    expect(back.settings.map?.snapshots[0].data.nodes.length).toBe(3)
+    expect(back.journal.some((j) => j.text.includes('テーママップを保存'))).toBe(true)
+    s.updateMap((x) => ({ ...x, show_codes: false }))
+    expect(buildMap(s.doc).nodes.some((n) => n.kind === 'code')).toBe(false)
+    // テーマを消すと、その線も図から消える
+    s.deleteTheme(t2)
+    expect(buildMap(s.doc).edges.some((e) => e.kind === 'link')).toBe(false)
+  })
+  it('長い名前は折り返して省略する', () => {
+    expect(wrap('あいうえおかきくけこさしすせそ', 5, 2)).toEqual(['あいうえお', 'かきくけ…'])
+  })
+})

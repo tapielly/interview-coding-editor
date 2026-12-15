@@ -18,6 +18,7 @@ const PATHS: Record<string, JSX.Element> = {
   tag: <><path d="M3 12V4h8l10 10-8 8Z" /><circle cx="7.5" cy="8.5" r="1.3" /></>,
   book: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z" /><path d="M4 21a2 2 0 0 0 2 2h13" /></>,
   check: <path d="m5 12 5 5 9-10" />,
+  map: <><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M11 7.3 6.2 15.8M13 7.3l4.8 8.5" /></>,
 }
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; size?: number }) {
   return <svg {...base} width={size} height={size} aria-hidden="true">{PATHS[name]}</svg>

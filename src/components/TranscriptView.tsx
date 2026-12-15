@@ -161,6 +161,7 @@ export function TranscriptView() {
         <span className="spacer" />
         <button className={'flat' + (ui.reading_mode ? ' on' : '')} title="コード・蛍光ペン・候補・メモを隠して、まっさらな目で読み直す" onClick={() => store.setUi({ reading_mode: !ui.reading_mode })}>読み直し</button>
         <button className={'flat' + (typoOpen ? ' on' : '')} title="AI に誤字・誤変換の修正案を出させる" onClick={() => setTypoOpen((o) => !o)}>誤字チェック</button>
+        <button className={'flat' + (d.codes ? ' on' : '')} title="右のコード一覧を開く・閉じる（閉じても、本文をドラッグすればコードを付けられます）" onClick={() => display.set({ codes: !d.codes })}><Icon name="tag" /></button>
       </div>
       {typoOpen && <TypoReview interview_id={iv.id} onClose={() => setTypoOpen(false)} />}
       {q && searchHits.length > 0 && (

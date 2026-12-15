@@ -1,60 +1,10 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, groupColor, groupsOf } from '../types'
-import { countByCode, similarCodes } from '../lib/analysis'
-
-// コードブック編集ビュー（仕様書 §2.3）
-export function CodebookView() {
-  const { doc, ui } = useStore()
-  const counts = useMemo(() => countByCode(doc.tags), [doc.tags])
-  const selected = doc.codes.find((c) => c.id === ui.selected_code_id) ?? null
-  const [mergeSel, setMergeSel] = useState<Set<string>>(new Set())
-  const sorted = [...doc.codes].sort((a, b) => a.order - b.order)
-
-  return (
-    <div className="codebook-view">
-      <div className="list">
-        <div className="pane-head">
-          コード
-          <span className="spacer" />
-          <button className="small primary" onClick={() => { const id = store.addCode({ label: '新しいコード', group: selected?.group }); store.setUi({ selected_code_id: id }) }}>＋追加</button>
-        </div>
-        {groupsOf(doc).map((g) => {
-          const items = sorted.filter((c) => c.group === g)
-          return (
-            <div key={g}>
-              <GroupHead name={g} count={items.length} />
-              {items.map((c) => {
-                const n = counts.get(c.id)
-                return (
-                  <div key={c.id} className={'code-item' + (c.parent_id ? ' child' : '') + (selected?.id === c.id ? ' selected' : '')} onClick={() => store.setUi({ selected_code_id: c.id })}>
-                    <input type="checkbox" checked={mergeSel.has(c.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const s = new Set(mergeSel); e.target.checked ? s.add(c.id) : s.delete(c.id); setMergeSel(s) }} title="統合の対象に含める" />
-                    <span className="swatch" style={{ background: c.color }} />
-                    <span className="sid">{c.short_id}</span>
-                    <span className="label">{c.label}</span>
-                    <span className="count">{n?.confirmed ?? 0}{n?.candidate ? <span style={{ color: 'var(--candidate)' }}>({n.candidate})</span> : null}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )
-        })}
-        <div style={{ padding: '6px 10px' }}>
-          <button className="small" onClick={() => { const n = prompt('新しいグループの名前'); if (n?.trim()) store.addGroup(n) }}>＋グループ</button>
-        </div>
-        <div style={{ padding: 10, borderTop: '1px solid var(--line)' }}>
-          <MergeBox selected={mergeSel} onDone={() => setMergeSel(new Set())} />
-        </div>
-      </div>
-      <div className="detail">
-        {selected ? <CodeDetail code={selected} /> : <ThemeList />}
-      </div>
-    </div>
-  )
-}
+import { similarCodes } from '../lib/analysis'
 
 // グループの見出し：名前の変更・色・並べ替え・削除
-function GroupHead({ name, count }: { name: string; count: number }) {
+export function GroupHead({ name, count }: { name: string; count: number }) {
   const { doc } = useStore()
   return (
     <div className="code-group group-head">
@@ -70,7 +20,7 @@ function GroupHead({ name, count }: { name: string; count: number }) {
   )
 }
 
-function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: () => void }) {
+export function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: () => void }) {
   const { doc } = useStore()
   const [label, setLabel] = useState('')
   const [rationale, setRationale] = useState('')
@@ -83,13 +33,13 @@ function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: () => v
       </div>
       <input style={{ width: '100%', marginBottom: 4 }} placeholder="テーマ候補の名前（話題ではなく、言いたいこと）" value={label} onChange={(e) => setLabel(e.target.value)} />
       <input style={{ width: '100%', marginBottom: 4 }} placeholder="なぜこれらを束ねるのか" value={rationale} onChange={(e) => setRationale(e.target.value)} />
-      <button className="primary small" disabled={ids.length < 1 || !label.trim()} onClick={() => { const tid = store.addTheme(label.trim(), ids, rationale); setLabel(''); setRationale(''); onDone(); store.setUi({ selected_code_id: null, selected_theme_id: tid, view: 'themes' }) }}>テーマ候補を作成</button>
+      <button className="primary small" disabled={ids.length < 1 || !label.trim()} onClick={() => { const tid = store.addTheme(label.trim(), ids, rationale); setLabel(''); setRationale(''); onDone(); store.setUi({ selected_code_id: null, selected_theme_id: tid, view: 'themes', map_open: false }) }}>テーマ候補を作成</button>
       <span className="help" style={{ marginLeft: 6 }}>元のコードは残ります</span>
     </div>
   )
 }
 
-function CodeDetail({ code }: { code: Code }) {
+export function CodeDetail({ code }: { code: Code }) {
   const { doc } = useStore()
   const [draft, setDraft] = useState<Code>(code)
   const [draftId, setDraftId] = useState(code.id)
@@ -118,8 +68,6 @@ function CodeDetail({ code }: { code: Code }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 16 }}>{code.short_id} {code.label}</h2>
-        <span style={{ flex: 1 }} />
-        <button className="small" onClick={() => store.setUi({ selected_code_id: null })}>テーマ一覧へ</button>
       </div>
       <div className="form-grid" style={{ marginTop: 10 }}>
         <label>ラベル</label><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
@@ -151,7 +99,7 @@ function CodeDetail({ code }: { code: Code }) {
         <h3>タグ数</h3>
         <div>全体：確定 {hits.filter((h) => h.tag.status === 'confirmed').length} ／ 候補 {hits.filter((h) => h.tag.status === 'candidate').length}</div>
         <div className="help">インタビュー別：{[...perIv.entries()].map(([k, v]) => `${k}=${v}`).join('、') || '—'}</div>
-        {themes.length > 0 && <div className="help">所属テーマ：{themes.map((t) => t.label).join('、')}</div>}
+        {themes.length > 0 && <div className="ta-row"><span className="help">入っているテーマ：</span>{themes.map((t) => <button key={t.id} className="small" onClick={() => store.setUi({ view: 'themes', selected_theme_id: t.id })}>{t.label}</button>)}</div>}
       </div>
 
       <div className="section">
@@ -182,23 +130,6 @@ function CodeDetail({ code }: { code: Code }) {
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-function ThemeList() {
-  const { doc } = useStore()
-  return (
-    <div>
-      <h2>テーマ候補と確定テーマ</h2>
-      <p className="help">左でコードにチェックを入れ、下の欄から候補を作れます。名前を選ぶとテーマ画面で定義や抜粋を見直せます。</p>
-      {doc.themes.map(t => (
-        <div className="theme-card" key={t.id}>
-          <button onClick={() => store.setUi({ view: 'themes', selected_theme_id: t.id })}>{t.label}</button>
-          <span className="help">　{t.status === 'theme' ? '確定' : '候補'}</span>
-        </div>
-      ))}
-      {!doc.themes.length && <button onClick={() => store.setUi({ view: 'themes' })}>テーマ画面へ</button>}
     </div>
   )
 }

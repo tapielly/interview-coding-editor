@@ -37,7 +37,7 @@ export function InterviewList() {
       <div className="pane-head">
         インタビュー
         <span className="spacer" />
-        {server.active && <button className="small" onClick={() => setFolder(true)} title="書き起こしフォルダからまとめて取り込む／更新を取り込む"><Icon name="folder" size={15} />取り込み</button>}
+        {server.active && <button className="small" onClick={() => setFolder(true)} title="書き起こしフォルダからまとめて取り込む／更新を取り込む"><Icon name="folder" size={15} /><span className="wide">取り込み</span></button>}
         <button className={'small' + (server.active ? ' flat' : ' primary')} onClick={() => setImporting(true)} title="ファイルを1つ選ぶか、貼り付けて取り込む"><Icon name="plus" size={15} /></button>
       </div>
       {doc.interviews.length === 0 && <div className="empty">まだありません。{server.active ? '「取り込み」で書き起こしをまとめて読み込めます。' : '「＋」から書き起こしを読み込んでください。'}</div>}
@@ -57,7 +57,6 @@ export function InterviewList() {
             </div>
             <div className="meta iv-checks" onClick={(e) => e.stopPropagation()}>
               <label title="コーディングの前に、最初から最後まで一度読んだ"><input type="checkbox" checked={!!iv.read_through} onChange={(e) => store.updateInterview(iv.id, { read_through: e.target.checked })} />通読</label>
-              <label title="音声と照らして書き起こしを確かめた"><input type="checkbox" checked={!!iv.audio_checked} onChange={(e) => store.updateInterview(iv.id, { audio_checked: e.target.checked })} />音声照合</label>
               <button className="small" onClick={() => setEditing(iv.id)}>属性</button>
             </div>
           </div>

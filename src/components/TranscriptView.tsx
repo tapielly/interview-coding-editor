@@ -25,9 +25,14 @@ export function TranscriptView() {
   const audioFile = server.active && iv ? iv.audio_file || serverSync.audioFor(iv.source_file) || '' : ''
   const d = useDisplay()
   // インタビューを替えたら、覚えていた選択は捨てる
-  useEffect(() => { pending.set(null) }, [ui.current_interview_id, ui.reading_mode])
+  // インタビュー・絞り込み・検索・本文が変わったら、覚えていた選択は捨てる（ずれた位置に付けないため）
+  useEffect(() => { pending.set(null) }, [ui.current_interview_id, ui.reading_mode, ui.filter, ui.search, ui.view, doc.utterances])
   // 音声の長さを表示するため、開いた時点で読み込んでおく（再生はしない）
-  useEffect(() => { if (audioFile && player.state.file !== audioFile && !player.state.playing) player.load(audioFile) }, [audioFile])
+  // インタビューを替えたら前の音声は止め、新しい音声を読み込む（長さの表示のため。再生はしない）
+  useEffect(() => {
+    if (player.state.file && player.state.file !== audioFile) player.stop()
+    if (audioFile && player.state.file !== audioFile) player.load(audioFile)
+  }, [audioFile, iv?.id])
 
   // ドラッグで選び終えたら、その範囲を覚えて小窓を出す
   const onMouseUp = (e: React.MouseEvent) => {
@@ -42,13 +47,17 @@ export function TranscriptView() {
       if (spans.length === 0) return
       const range = sel.getRangeAt(0)
       const rects = range.getClientRects()
-      const last = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect()
       const frame = box.getBoundingClientRect()
-      const top = last.bottom - frame.top + box.scrollTop + 8
-      const left = Math.max(8, Math.min(last.right - frame.left - 160, box.clientWidth - 328))
-      const texts = new Map(store.doc.utterances.map((u) => [u.id, u.text]))
-      const text = spans.map((sp) => (texts.get(sp.utterance_id) ?? '').slice(sp.span[0], sp.span[1])).join(' ')
-      pending.set({ spans, text, top, left }, range)
+      // マウスを離した側の端を基準にし、下に空きがなければ上に出す
+      const backward = sel.anchorNode && sel.focusNode ? sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING || (sel.anchorNode === sel.focusNode && sel.focusOffset < sel.anchorOffset) : false
+      const edge = rects.length ? rects[backward ? 0 : rects.length - 1] : range.getBoundingClientRect()
+      const width = Math.min(320, box.clientWidth - 16)
+      const above = frame.bottom - edge.bottom < 320 && edge.top - frame.top > 320
+      const top = (above ? edge.top - 8 : edge.bottom + 8) - frame.top + box.scrollTop
+      const left = Math.max(8, Math.min((backward ? edge.left : edge.right) - frame.left - width / 2, box.clientWidth - width - 8))
+      const all = new Map(store.doc.utterances.map((u) => [u.id, u.text]))
+      const texts = spans.map((sp) => (all.get(sp.utterance_id) ?? '').slice(sp.span[0], sp.span[1]))
+      pending.set({ spans, texts, text: texts.join(' '), interview_id: store.ui.current_interview_id ?? '', top, left, above }, range)
     }, 0)
   }
 
@@ -208,7 +217,7 @@ function PlayerBar({ file, follow, playingId, box }: { file: string; follow: boo
   const duration = mine ? audio.duration : 0
   // 再生中のブロックを画面に入れておく
   useEffect(() => {
-    if (!follow || !audio.playing || !playingId) return
+    if (!follow || !audio.playing || !playingId || pending.state || !window.getSelection()?.isCollapsed) return
     box.current?.querySelector(`[data-utt="${playingId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [follow, audio.playing, playingId, box])
   const start = () => {
@@ -219,8 +228,8 @@ function PlayerBar({ file, follow, playingId, box }: { file: string; follow: boo
   return (
     <footer className="player">
       <button className="play primary" onClick={start} title="再生・停止">{mine && audio.playing ? <Icon name="pause" /> : <Icon name="play" />}</button>
-      <button className="flat" onClick={() => player.skip(-5)} title="5秒戻る">−5秒</button>
-      <button className="flat" onClick={() => player.skip(5)} title="5秒進む">＋5秒</button>
+      <button className="flat" disabled={!mine} onClick={() => player.skip(-5)} title="5秒戻る">−5秒</button>
+      <button className="flat" disabled={!mine} onClick={() => player.skip(5)} title="5秒進む">＋5秒</button>
       <b className="now">{fromSeconds(time)}</b>
       <input
         className="seek"
@@ -231,6 +240,7 @@ function PlayerBar({ file, follow, playingId, box }: { file: string; follow: boo
         value={Math.min(time, duration || 1)}
         aria-label="再生位置"
         style={{ '--played': `${duration ? (time / duration) * 100 : 0}%` } as React.CSSProperties}
+        disabled={!mine}
         onChange={(e) => player.seek(Number(e.target.value))}
       />
       <span className="muted">{duration ? fromSeconds(duration) : '--:--:--'}</span>
@@ -387,10 +397,11 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
   if (tags.length === 0 && !q) return <>{text}</>
   const cuts = new Set<number>([0, text.length])
   for (const t of tags) { cuts.add(t.span![0]); cuts.add(t.span![1]) }
+  const hits: Array<[number, number]> = []
   if (q) {
     const lower = text.toLowerCase()
     let i = lower.indexOf(q)
-    while (i >= 0) { cuts.add(i); cuts.add(i + q.length); i = lower.indexOf(q, i + q.length) }
+    while (i >= 0) { cuts.add(i); cuts.add(i + q.length); hits.push([i, i + q.length]); i = lower.indexOf(q, i + q.length) }
   }
   const pts = [...cuts].filter((n) => n >= 0 && n <= text.length).sort((a, b) => a - b)
   const out: JSX.Element[] = []
@@ -399,7 +410,7 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
     if (s === e) continue
     const seg = text.slice(s, e)
     const covering = tags.filter((t) => t.span![0] <= s && t.span![1] >= e)
-    const isHit = q && seg.toLowerCase() === q
+    const isHit = hits.some(([a, b]) => a <= s && b >= e)
     if (covering.length === 0 && !isHit) { out.push(<span key={s}>{seg}</span>); continue }
     const colors = covering.map((t) => codeMap.get(t.code_id)?.color ?? '#999')
     // 複数のコードが重なる所は色を縞にする
@@ -421,20 +432,31 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
 // キー操作・コードのクリックからのタグ付け。
 // 選択範囲があればその部分だけに付ける。選択が複数の発話にまたがるときは、1つの抜粋としてまとめて付ける。
 // 選択がなければ、今の行（同じ話者の一続き）全体に付ける／外す。
-export function tagCurrentUtterance(code_id: string) {
+export function tagCurrentUtterance(code_id: string, opts: { keep?: boolean; fromPicker?: boolean } = {}) {
   const ui = store.ui
-  const lens = new Map(store.doc.utterances.map((u) => [u.id, u.text.length]))
-  let spans = getSelectionSpans((id) => lens.get(id) ?? 0)
-  if (spans.length === 0 && pending.state) spans = pending.state.spans.filter((sp) => lens.has(sp.utterance_id))
-  pending.set(null)
+  const texts = new Map(store.doc.utterances.map((u) => [u.id, u.text]))
+  let spans = getSelectionSpans((id) => texts.get(id)?.length ?? 0)
+  const saved = pending.state
+  if (spans.length === 0 && saved) {
+    // 覚えておいた選択。選んだ後に本文や表示が変わっていたら、付けずにやめる
+    const ok = saved.interview_id === ui.current_interview_id && saved.spans.every((sp, i) => texts.get(sp.utterance_id)?.slice(sp.span[0], sp.span[1]) === saved.texts[i])
+    if (!ok) { pending.set(null); return }
+    spans = saved.spans
+  }
+  if (!opts.keep) pending.set(null)
   if (spans.length > 0) {
-    const group = spans.length > 1 ? newId('ex') : undefined
-    store.batch(() => {
-      for (const sp of spans) store.addTag(sp.utterance_id, code_id, sp.span, 'human', '', group)
-    })
-    window.getSelection()?.removeAllRanges()
+    // 同じ範囲に同じコードが既にあれば、重ねて付けない
+    const dup = spans.every((sp) => store.doc.tags.some((t) => t.utterance_id === sp.utterance_id && t.code_id === code_id && t.status !== 'rejected' && t.span?.[0] === sp.span[0] && t.span?.[1] === sp.span[1]))
+    if (!dup) {
+      const group = spans.length > 1 ? newId('ex') : undefined
+      store.batch(() => {
+        for (const sp of spans) store.addTag(sp.utterance_id, code_id, sp.span, 'human', '', group)
+      })
+    }
+    if (!opts.keep) window.getSelection()?.removeAllRanges()
     return
   }
+  if (opts.fromPicker) return
   if (!ui.current_utterance_id) return
   const block = store.displayBlocks(ui.current_interview_id ?? '').find((b) => b.some((u) => u.id === ui.current_utterance_id)) ?? []
   if (block.length <= 1) { store.toggleTag(ui.current_utterance_id, code_id); return }

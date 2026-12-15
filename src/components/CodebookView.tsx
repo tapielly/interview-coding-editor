@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, groupColor, groupsOf } from '../types'
-import { similarCodes } from '../lib/analysis'
+import { extractText, similarCodes, uniqueExtracts } from '../lib/analysis'
 
 // グループの見出し：名前の変更・色・並べ替え・削除
 export function GroupHead({ name, count }: { name: string; count: number }) {
@@ -42,15 +42,15 @@ export function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: 
 export function CodeDetail({ code }: { code: Code }) {
   const { doc } = useStore()
   const [draft, setDraft] = useState<Code>(code)
-  const [draftId, setDraftId] = useState(code.id)
-  if (draftId !== code.id) { setDraft(code); setDraftId(code.id) }
+  // 別のコードを選んだときと、Undo などでこのコードの中身が変わったときは、下書きを合わせ直す
+  const [base, setBase] = useState(code)
+  if (base !== code) { setDraft(code); setBase(code) }
 
   const sims = useMemo(() => similarCodes(doc, code).slice(0, 12), [doc, code])
   const hits = useMemo(() => {
     const utts = new Map(doc.utterances.map((u) => [u.id, u]))
     const ivs = new Map(doc.interviews.map((i) => [i.id, i]))
-    return doc.tags
-      .filter((t) => t.code_id === code.id && t.status !== 'rejected')
+    return uniqueExtracts(doc.tags.filter((t) => t.code_id === code.id && t.status !== 'rejected'))
       .map((t) => ({ tag: t, u: utts.get(t.utterance_id)!, iv: ivs.get(utts.get(t.utterance_id)?.interview_id ?? '') }))
       .filter((h) => h.u)
       .sort((a, b) => (a.iv?.code ?? '').localeCompare(b.iv?.code ?? '') || a.u.index - b.u.index)
@@ -122,11 +122,11 @@ export function CodeDetail({ code }: { code: Code }) {
       </div>
 
       <div className="section">
-        <h3>このコードが付いた発話（{hits.length}）</h3>
+        <h3>このコードを付けた抜粋（{hits.length}）</h3>
         {hits.map((h) => (
           <div key={h.tag.id} className="hit" onClick={() => store.setUi({ view: 'transcript', current_interview_id: h.u.interview_id, current_utterance_id: h.u.id, filter: 'full', search: '' })}>
             <div className="meta">{h.iv?.code} ・ {h.u.start_time} ・ {h.u.speaker}{h.tag.status === 'candidate' ? ' ・ 候補' : ''}{h.tag.note ? ' ・ note: ' + h.tag.note : ''}</div>
-            <div>{h.tag.span ? <>{h.u.text.slice(0, h.tag.span[0])}<b>{h.u.text.slice(h.tag.span[0], h.tag.span[1])}</b>{h.u.text.slice(h.tag.span[1])}</> : h.u.text}</div>
+            <div>{h.tag.group_id ? extractText(doc, h.tag).text : h.tag.span ? <>{h.u.text.slice(0, h.tag.span[0])}<b>{h.u.text.slice(h.tag.span[0], h.tag.span[1])}</b>{h.u.text.slice(h.tag.span[1])}</> : h.u.text}</div>
           </div>
         ))}
       </div>

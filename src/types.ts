@@ -161,6 +161,24 @@ export interface MapState {
   show_codes: boolean
 }
 export const EMPTY_MAP: MapState = { pos: {}, links: [], snapshots: [], show_codes: true }
+// 古いデータや壊れた値が来ても、図が描ける形に整える
+export function normalizeMap(m: Partial<MapState> | undefined | null): MapState {
+  const pos: MapState['pos'] = {}
+  for (const [id, p] of Object.entries(m?.pos ?? {})) if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) pos[id] = { x: p.x, y: p.y }
+  return {
+    pos,
+    links: Array.isArray(m?.links) ? m!.links.filter((l) => l && l.id && l.a && l.b) : [],
+    snapshots: Array.isArray(m?.snapshots) ? m!.snapshots.filter((x) => x && x.data && Array.isArray(x.data.nodes) && Array.isArray(x.data.edges)) : [],
+    show_codes: m?.show_codes !== false,
+  }
+}
+// コードの色の上に載せる文字色（明るい色には濃い字、暗い色には白い字）
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex ?? '')
+  if (!m) return '#fff'
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16))
+  return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? '#1d2a30' : '#fff'
+}
 
 export interface Doc {
   interviews: Interview[]

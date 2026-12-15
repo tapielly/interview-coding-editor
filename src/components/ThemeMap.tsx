@@ -97,7 +97,7 @@ export function ThemeMap() {
   }, [live, snap, drag])
   const pal = d.dark ? DARK : LIGHT
   // 開いたときと版を切り替えたときは、全体が横に収まる倍率にする
-  const fit = () => { const box = ref.current; if (box) setZoom(Math.max(0.45, Math.min(1, +((box.clientWidth - 8) / bounds(snap ? snap.data : live).w).toFixed(2)))) }
+  const fit = () => { const box = ref.current; if (!box) return; const b = bounds(snap ? snap.data : live); setZoom(Math.max(0.4, Math.min(1, +Math.min((box.clientWidth - 8) / b.w, (box.clientHeight - 8) / b.h).toFixed(2)))) }
   useEffect(fit, [snapId]) // eslint-disable-line react-hooks/exhaustive-deps
   const node = live.nodes.find((n) => n.id === sel)
   const link = st.links.find((l) => l.id === sel)
@@ -118,24 +118,34 @@ export function ThemeMap() {
       setLinkFrom(null)
       return
     }
+    if (e.button !== 0) return
     const p = point(e)
     move.current = { id: n.id, ox: p.x - n.x, oy: p.y - n.y, moved: false }
     setSel(n.id)
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
   }
+  // ドラッグ中の位置。ノードが左や上にはみ出さないところで止める
+  const where = (e: { clientX: number; clientY: number }, m: { id: string; ox: number; oy: number }) => {
+    const n = live.nodes.find((x) => x.id === m.id)
+    const p = point(e)
+    return { x: Math.max((n?.w ?? 60) / 2 + 10, p.x - m.ox), y: Math.max((n?.h ?? 30) / 2 + 10, p.y - m.oy) }
+  }
   const onMove = (e: React.PointerEvent) => {
     const m = move.current
     if (!m) return
-    const p = point(e)
-    const x = Math.max(30, p.x - m.ox), y = Math.max(24, p.y - m.oy)
-    if (!m.moved && Math.hypot(x - (data.nodes.find((n) => n.id === m.id)?.x ?? x), y - (data.nodes.find((n) => n.id === m.id)?.y ?? y)) < 4) return
+    const { x, y } = where(e, m)
+    const n = live.nodes.find((k) => k.id === m.id)
+    if (!m.moved && Math.hypot(x - (n?.x ?? x), y - (n?.y ?? y)) < 4) return
     m.moved = true
     setDrag({ id: m.id, x, y })
   }
-  const onUp = () => {
+  // ウィンドウの切り替えなどでドラッグが途切れたら、動かさずにやめる
+  const cancelDrag = () => { move.current = null; setDrag(null) }
+  const onUp = (e: React.PointerEvent) => {
     const m = move.current
     move.current = null
-    if (!m || !m.moved || !drag) { setDrag(null); return }
+    if (!m || !m.moved) { setDrag(null); return }
+    const drag = where(e, m)
     const moved = live.nodes.find((n) => n.id === m.id)
     // コードをテーマの上に落としたら、そのテーマに入れる
     const target = moved?.kind === 'code' ? live.nodes.find((n) => n.kind !== 'code' && Math.abs(drag.x - n.x) < n.w / 2 && Math.abs(drag.y - n.y) < n.h / 2) : undefined
@@ -197,7 +207,7 @@ export function ThemeMap() {
       <div className="map-canvas">
         {linkFrom && <div className="map-note">関係線：相手のテーマをクリックしてください。<button className="small flat" onClick={() => setLinkFrom(null)}>やめる</button></div>}
         {snap && <div className="map-note">「{snap.name}」（{new Date(snap.created_at).toLocaleString()} に保存）を表示しています。見るだけで、動かせません。</div>}
-        <div className="map-scroll" ref={ref} style={{ background: pal.bg }} onPointerMove={snap ? undefined : onMove} onPointerUp={snap ? undefined : onUp} onPointerDown={() => { setSel(null) }}>
+        <div className="map-scroll" ref={ref} style={{ background: pal.bg }} onPointerMove={snap ? undefined : onMove} onPointerUp={snap ? undefined : onUp} onPointerCancel={cancelDrag} onLostPointerCapture={() => { if (move.current) cancelDrag() }} onPointerDown={() => { setSel(null) }}>
         {data.nodes.length === 0 ? (
           <div className="empty">テーマ候補がまだありません。左の「テーマ」に名前を書いて候補を作るか、コードにチェックを入れて束ねると、ここに図ができます。</div>
         ) : (

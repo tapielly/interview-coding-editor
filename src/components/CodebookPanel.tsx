@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, groupsOf } from '../types'
 import { countByCode, uniqueExtracts } from '../lib/analysis'
@@ -24,18 +24,25 @@ export function CodebookPanel() {
     return m
   }, [doc.tags, doc.utterances, ui.current_interview_id])
 
-  const onKeyCapture = (code: Code, e: React.KeyboardEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.key === 'Escape') { setListening(null); return }
-    if (e.key === 'Backspace' || e.key === 'Delete') { store.updateCode(code.id, { shortcut: null }); setListening(null); return }
-    if (/^[1-9a-z]$/.test(e.key)) {
-      // 既に同じキーを持つコードからは外す
-      for (const c of doc.codes) if (c.shortcut === e.key && c.id !== code.id) store.updateCode(c.id, { shortcut: null })
-      store.updateCode(code.id, { shortcut: e.key })
+  // キーの割り当て待ちの間は、押されたキーをここで受け取る（フォーカスの位置に頼らない）
+  useEffect(() => {
+    if (!listening) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Backspace' || e.key === 'Delete') store.updateCode(listening, { shortcut: null })
+      else if (/^[1-9a-z]$/.test(e.key)) {
+        if ('jkshyn'.includes(e.key) && !confirm(`「${e.key}」は移動・★・非表示・候補の承認などに使っているキーです。このコードに割り当てると、その操作はキーでできなくなります。割り当てますか？`)) { setListening(null); return }
+        store.updateCode(listening, { shortcut: e.key }) // 同じキーを持つ別のコードからは store が外す
+      }
       setListening(null)
     }
-  }
+    const cancel = () => setListening(null)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('mousedown', cancel)
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('mousedown', cancel) }
+  }, [listening])
 
   const f = filter.trim().toLowerCase()
   const sorted = [...doc.codes].sort((a, b) => a.order - b.order)
@@ -48,8 +55,10 @@ export function CodebookPanel() {
   const createAndTag = () => {
     const label = filter.trim()
     if (!label) return
-    const id = exact?.id ?? store.addCode({ label, group: newGroup || groups[0] })
-    if (store.ui.current_utterance_id || pending.state) tagCurrentUtterance(id)
+    store.batch(() => {
+      const id = exact?.id ?? store.addCode({ label, group: newGroup || groups[0] })
+      if (store.ui.current_utterance_id || pending.state) tagCurrentUtterance(id)
+    })
     setFilter('')
   }
 
@@ -114,9 +123,9 @@ export function CodebookPanel() {
         <kbd
           tabIndex={0}
           className={(code.shortcut ? '' : 'unset ') + (listening === code.id ? 'listening' : '')}
-          onClick={(e) => { e.stopPropagation(); setListening(code.id) }}
-          onKeyDown={(e) => listening === code.id && onKeyCapture(code, e)}
-          onBlur={() => listening === code.id && setListening(null)}
+          title="クリックしてから 1〜9・a〜z を押すと、そのキーでこのコードを付けられます（Delete で解除）"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); setListening(listening === code.id ? null : code.id) }}
         >
           {listening === code.id ? '?' : code.shortcut ?? '·'}
         </kbd>

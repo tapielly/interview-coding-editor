@@ -1,7 +1,7 @@
 // テーママップ：テーマ・サブテーマ・コードの関係を図にするための配置計算
-import { Doc, EMPTY_MAP, MapData, MapEdge, MapNode, MapState } from '../types'
+import { Doc, MapData, MapEdge, MapNode, MapState, normalizeMap } from '../types'
 
-export function mapState(doc: Doc): MapState { return { ...EMPTY_MAP, ...(doc.settings.map ?? {}) } }
+export function mapState(doc: Doc): MapState { return normalizeMap(doc.settings.map) }
 
 // 日本語は語の切れ目がないので、文字数で折り返す
 export function wrap(label: string, per: number, max: number): string[] {
@@ -101,8 +101,8 @@ export function buildMap(doc: Doc): MapData {
 
   for (const n of nodes.values()) {
     const p = st.pos[n.id] ?? auto.get(n.id) ?? { x: 100, y: 100 }
-    n.x = p.x
-    n.y = p.y
+    n.x = Math.max(n.w / 2 + 12, p.x)
+    n.y = Math.max(n.h / 2 + 12, p.y)
   }
   for (const l of st.links) if (nodes.has(l.a) && nodes.has(l.b)) edges.push({ id: l.id, a: l.a, b: l.b, kind: 'link', label: l.label })
   return { nodes: [...nodes.values()], edges, trayY }
@@ -111,5 +111,8 @@ export function buildMap(doc: Doc): MapData {
 export function bounds(data: MapData): { w: number; h: number } {
   let w = 700, h = 420
   for (const n of data.nodes) { w = Math.max(w, n.x + n.w / 2 + 60); h = Math.max(h, n.y + n.h / 2 + 60) }
+  // 関係線の名前も図の中に収める
+  const at = new Map(data.nodes.map((n) => [n.id, n]))
+  for (const e of data.edges) { const a = at.get(e.a), b = at.get(e.b); if (e.label && a && b) w = Math.max(w, (a.x + b.x) / 2 + e.label.length * 6 + 30) }
   return { w, h }
 }

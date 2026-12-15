@@ -100,7 +100,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; background: va
 .search-hits { max-height: 150px; overflow: auto; padding: 6px 16px; border-bottom: 1px solid var(--edge); background: var(--app); }
 
 /* --- 本文 --- */
-.transcript { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; position: relative; padding: 8px max(4px, calc((100% - 1320px) / 2)) 30vh; scroll-padding: 24px; }
+.transcript { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; position: relative; padding: 8px max(4px, calc((100% - 1320px) / 2)) 22vh; scroll-padding: 24px; }
 /* 1ブロック＝ 話者・時刻 ｜ 本文（＋コード・メモ） ｜ 操作 */
 .utt { display: grid; grid-template-columns: 122px minmax(0, 1fr) auto; gap: 0 10px; padding: 3px 4px 3px 8px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; align-items: start; }
 .utt + .utt { margin-top: var(--block-gap); }
@@ -138,7 +138,9 @@ button.icon.star-on { color: var(--star); opacity: 1; }
 .memo-editor .row, .text-editor .row { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
 
 /* --- 選んだ部分にコードを付ける小窓 --- */
-.picker { position: absolute; z-index: 20; width: 320px; background: var(--paper); border: 1px solid var(--edge); border-top: 3px solid #f79f55; border-radius: 10px; box-shadow: 0 6px 24px var(--shadow); padding: 10px 10px 6px; font-size: 13px; user-select: none; }
+.picker.above { transform: translateY(-100%); }
+.picker .option .muted { font-size: 11.5px; flex: none; }
+.picker { position: absolute; z-index: 20; width: min(320px, calc(100% - 16px)); background: var(--paper); border: 1px solid var(--edge); border-top: 3px solid #f79f55; border-radius: 10px; box-shadow: 0 6px 24px var(--shadow); padding: 10px 10px 6px; font-size: 13px; user-select: none; }
 .picker .quote { color: var(--muted); font-size: 12px; margin-bottom: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker .field input { font-size: 14px; }
 .picker .options { max-height: 216px; overflow: auto; margin: 6px -4px 0; }
@@ -269,12 +271,18 @@ table.matrix select { padding: 1px 2px; }
   .player label { display: none; }
 }
 @media (max-width: 1000px) {
-  .col-left { display: none; }
+  .main { position: relative; }
+  .col-left { position: absolute; z-index: 12; left: 0; top: 0; bottom: 0; width: min(280px, 86vw); box-shadow: 6px 0 24px var(--shadow); }
   .topbar .status, .brand .sub { display: none; }
   .topbar { padding: 0 8px; gap: 2px; }
   .topbar .tabs button { padding: 6px 7px; }
 }
 @media (max-width: 760px) {
-  .col-right { display: none; }
+  .col-right { position: absolute; z-index: 11; right: 0; top: 0; bottom: 0; width: min(280px, 86vw); box-shadow: -6px 0 24px var(--shadow); }
   .brand { font-size: 0; gap: 0; }
+}
+/* 上のバーが収まらない幅では2段にする */
+@container (max-width: 860px) {
+  .toolbar { flex-wrap: wrap; }
+  .toolbar .field { flex: 1 1 160px; max-width: none; }
 }

@@ -6,6 +6,7 @@ import { InterviewForm } from './InterviewForm'
 import { FolderImport } from './FolderImport'
 import { useServerSync } from '../lib/serversync'
 import { Icon } from './Icons'
+import { display } from '../lib/display'
 
 // 左カラム：インタビュー一覧（コード・日付・タグ数）
 export function InterviewList() {
@@ -47,7 +48,7 @@ export function InterviewList() {
           <div
             key={iv.id}
             className={'interview-item' + (ui.current_interview_id === iv.id ? ' active' : '')}
-            onClick={() => store.setUi({ current_interview_id: iv.id, current_utterance_id: null })}
+            onClick={() => { store.setUi({ current_interview_id: iv.id, current_utterance_id: null }); if (window.innerWidth <= 1000) display.set({ sidebar: false }) }}
             onDoubleClick={() => setEditing(iv.id)}
           >
             <div className="name">{iv.name || iv.code}</div>

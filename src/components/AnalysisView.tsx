@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { groupsOf } from '../types'
 import { countByCode } from '../lib/analysis'
-import { extractSpread, indexExtracts, themeTree } from '../lib/themes'
+import { indexExtracts, themeTree } from '../lib/themes'
 import { CodeDetail, GroupHead, MergeBox } from './CodebookView'
 import { NewTheme, ThemeDetail } from './ThemesView'
 import { ThemeMap } from './ThemeMap'
@@ -20,7 +20,7 @@ export function AnalysisView() {
   const theme = showTheme ? doc.themes.find((t) => t.id === ui.selected_theme_id) ?? tree[0]?.theme : undefined
   const extracts = useMemo(() => theme && resolve(theme.id, true), [resolve, theme])
   const code = !showTheme ? doc.codes.find((c) => c.id === ui.selected_code_id) ?? null : null
-  const rows = useMemo(() => tree.map((row) => ({ ...row, spread: extractSpread(resolve(row.theme.id).included) })), [tree, resolve])
+  const rows = useMemo(() => tree.map((row) => { const inc = resolve(row.theme.id).included; return { ...row, extracts: inc.length, interviews: new Set(inc.map((x) => x.interview.id)).size } }), [tree, resolve])
   const sorted = [...doc.codes].sort((a, b) => a.order - b.order)
   const inTheme = useMemo(() => new Set(doc.themes.flatMap((t) => t.member_code_ids)), [doc.themes])
 
@@ -33,10 +33,10 @@ export function AnalysisView() {
           <button className={'small' + (ui.map_open ? ' on' : '')} onClick={() => store.setUi({ map_open: !ui.map_open })} title="テーマ・サブテーマ・コードの関係を図で見る"><Icon name="map" size={15} />テーママップ</button>
         </div>
         <NewTheme />
-        {rows.map(({ theme: t, depth, spread: { support } }) => (
+        {rows.map(({ theme: t, depth, extracts: n, interviews }) => (
           <button key={t.id} className="ta-item" aria-current={!ui.map_open && showTheme && t.id === theme?.id} style={{ paddingLeft: 12 + depth * 16 }} onClick={() => store.setUi({ view: 'themes', selected_theme_id: t.id, map_open: false })}>
             <b>{t.label}</b>
-            <span className="help">{t.status === 'theme' ? '● 確定' : '○ 候補'}　コード {t.member_code_ids.length}・{support.interviews}人・{support.count}件</span>
+            <span className="help">{t.status === 'theme' ? '● 確定' : '○ 候補'}　コード {t.member_code_ids.length} ・ 抜粋 {n} ・ インタビュー {interviews} 本</span>
           </button>
         ))}
         {rows.length === 0 && <p className="help" style={{ padding: '4px 12px 10px' }}>名前を書いて候補を作るか、下でコードにチェックを入れて束ねます。</p>}

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { store, useStore } from '../store'
-import { Doc, ExtractRole, MemoKind, Theme } from '../types'
+import { Doc, ExtractRole, inkOn, MemoKind, Theme } from '../types'
 import { countByCode } from '../lib/analysis'
-import { domainSummaryHints, Extract, extractLines, extractSpread, indexExtracts, memoKinds, themeTree } from '../lib/themes'
+import { domainSummaryHints, Extract, extractLines, indexExtracts, memoKinds, themeTree } from '../lib/themes'
 import { BlurField } from './JournalView'
 import '../themes.css'
 
@@ -10,7 +10,7 @@ const fields = [
   ['label', '名前'], ['concept', '中心となる概念（1文）'], ['definition', '定義（2文ほど）'],
   ['includes', '何であるか'], ['excludes', '何でないか'], ['rq_contribution', 'RQ への貢献'],
 ] as const
-const roles = [['support', '支持'], ['tension', '緊張・反例'], ['', '未設定']] as const
+const roles = [['support', '支持'], ['tension', '緊張・反例'], ['', '未検討']] as const
 const questions = [
   'このテーマは何を意味するか', '根底にある前提は何か', 'このテーマの含意は何か',
   'どんな条件がこれを生んだと考えられるか', 'なぜ人々はこのことを他の仕方ではなくこの仕方で語るのか',
@@ -69,7 +69,7 @@ export function ThemeDetail({ doc, theme, extracts }: Props & { extracts: Extrac
         <h3>構成コード</h3>
         <div className="ta-row">
           {doc.codes.filter(c => members.includes(c.id)).map(c =>
-            <button className="chip" key={c.id} style={{ background: c.color }} title={c.label + 'を外す'}
+            <button className="chip" key={c.id} style={{ background: c.color, color: inkOn(c.color) }} title={c.label + 'を外す'}
               onClick={() => update({ member_code_ids: members.filter(id => id !== c.id) })}>
               <span className="label">{c.short_id} {c.label}</span> 確定 {counts.get(c.id)?.confirmed ?? 0}　×
             </button>)}
@@ -105,10 +105,11 @@ function Review({ doc, theme, extracts: { included, excluded } }: Props & { extr
   const [role, setRole] = useState('all')
   const [iv, setIv] = useState('')
   const filtered = included.filter(x => (!iv || x.interview.id === iv) && (role === 'all' || x.role === role))
-  const { support, tension } = extractSpread(included)
+  const count = (r: string) => included.filter(x => x.role === r).length
+  const ivs = new Set(included.map(x => x.interview.id)).size
   return <div className="section">
     <h3>見直し（レベル1）</h3>
-    <div className="help">支持（未設定を含む）{support.interviews}人・{support.count}件　緊張・反例 {tension.interviews}人・{tension.count}件</div>
+    <div className="help">抜粋 {included.length} 件（インタビュー {ivs} 本）　｜　支持 {count('support')} ・ 緊張・反例 {count('tension')} ・ 未検討 {count('')}</div>
     <div className="ta-row">
       <select aria-label="役割で絞り込む" value={role} onChange={e => setRole(e.target.value)}>
         <option value="all">すべて</option>
@@ -139,7 +140,7 @@ function Passage({ item, context = 0 }: { item: Extract; context?: number; doc?:
   return <>
     <div className="ta-row help">
       {u.starred && '★'} {interview.code} ・ {u.start_time} ・ {u.speaker}
-      <span className="chip" style={{ background: code.color }}>{code.short_id} {code.label}</span>
+      <span className="chip" style={{ background: code.color, color: inkOn(code.color) }}>{code.short_id} {code.label}</span>
       {tag.status === 'candidate' && '候補タグ'}
       {item.include === true && '個別追加'}
     </div>
@@ -166,8 +167,8 @@ function ReviewItem({ doc, theme, item }: Props & { item: Extract }) {
         {roles.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
       <select aria-label="別のテーマへ移す" value="" disabled={doc.themes.length < 2} onChange={e => {
-        store.setThemeExtract(e.target.value, tag.id, { include: true })
-        remove()
+        const to = e.target.value
+        store.batch(() => { store.setThemeExtract(to, tag.id, { include: true }); remove() })
       }}>
         <option disabled value="">別のテーマへ移す</option>
         {doc.themes.filter(t => t.id !== theme.id).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}

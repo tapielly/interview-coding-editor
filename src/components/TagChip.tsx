@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Code, Tag } from '../types'
+import { Code, inkOn, Tag } from '../types'
 import { store } from '../store'
 
 // タグチップ：クリックで note 編集・削除。origin=ai は「候補」表示で承認／却下ボタンを持つ
@@ -13,7 +13,7 @@ export function TagChip({ tag, code, utteranceText }: { tag: Tag; code: Code | u
     <span style={{ position: 'relative' }}>
       <span
         className={'chip' + (isCand ? ' candidate' : '')}
-        style={{ background: code.color }}
+        style={{ background: code.color, color: isCand ? undefined : inkOn(code.color) }}
         title={`${code.label}${spanText ? '\n「' + spanText + '」' : ''}${tag.note ? '\nnote: ' + tag.note : ''}`}
         onClick={(e) => {
           e.stopPropagation()

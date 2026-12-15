@@ -39,3 +39,23 @@ describe('テーママップ', () => {
     expect(wrap('あいうえおかきくけこさしすせそ', 5, 2)).toEqual(['あいうえお', 'かきくけ…'])
   })
 })
+
+describe('Undo のまとめ', () => {
+  it('履歴が上限に達していても、まとめた操作は1回で戻る', () => {
+    const s = new Store()
+    const code = s.addCode({ label: 'c', group: 'g' })
+    for (let i = 0; i < 205; i++) s.updateCode(code, { description: 'd' + i })
+    const before = s.doc
+    s.batch(() => { s.updateCode(code, { description: 'x' }); s.updateCode(code, { description: 'y' }); s.updateCode(code, { description: 'z' }) })
+    s.undo()
+    expect(s.doc.codes[0].description).toBe(before.codes[0].description)
+    s.undo()
+    expect(s.doc.codes[0].description).toBe('d203')
+  })
+  it('同じキーを別のコードに割り当てると、前のコードからは外れる', () => {
+    const s = new Store()
+    const a = s.addCode({ label: 'a', group: 'g' }), b = s.addCode({ label: 'b', group: 'g' })
+    s.updateCode(a, { shortcut: '1' }); s.updateCode(b, { shortcut: '1' })
+    expect(s.doc.codes.map((c) => c.shortcut)).toEqual([null, '1'])
+  })
+})

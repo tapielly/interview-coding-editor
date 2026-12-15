@@ -74,3 +74,8 @@
 .map-card { position: absolute; top: 12px; right: 18px; width: 230px; display: grid; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-top: 3px solid #f79f55; border-radius: 10px; padding: 12px; box-shadow: 0 6px 24px var(--shadow); z-index: 4; }
 .map-card button { white-space: normal; text-align: left; justify-content: flex-start; }
 .map-foot { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-top: 1px solid var(--line); color: var(--fg-2); font-size: 12px; }
+
+@media (max-width: 900px) {
+  .ta.analysis { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 38%) minmax(0, 1fr); }
+  .ta.analysis > aside { border-right: 0; border-bottom: 1px solid var(--line); }
+}

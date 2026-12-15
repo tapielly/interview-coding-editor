@@ -54,6 +54,14 @@ function DisplayMenu() {
 }
 
 export default function App() {
+  // 狭い画面では、左の一覧は本文の上に重なる。狭くなった時点でいったん閉じておく
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1000px)')
+    const close = () => { if (mq.matches) display.set({ sidebar: false }) }
+    close()
+    mq.addEventListener('change', close)
+    return () => mq.removeEventListener('change', close)
+  }, [])
   const { doc, ui } = useStore()
   const d = useDisplay()
 
@@ -63,13 +71,14 @@ export default function App() {
       const t = e.target as HTMLElement
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
       const mod = e.metaKey || e.ctrlKey
-      if (mod && e.key.toLowerCase() === 'z') {
+      // 文字を打っている間の ⌘Z / Ctrl+Z は、入力欄の中の取り消しに任せる（分析データは戻さない）
+      if (typing || e.isComposing || e.defaultPrevented) return
+      if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
         e.preventDefault()
-        if (e.shiftKey) store.redo()
+        if (e.shiftKey || e.key.toLowerCase() === 'y') store.redo()
         else store.undo()
         return
       }
-      if (typing) return
       if (e.altKey || mod) return
       if (store.ui.view !== 'transcript') return
 
@@ -112,7 +121,7 @@ export default function App() {
           const block = s.displayBlocks(s.ui.current_interview_id ?? '').find((b) => b[0].id === cur) ?? []
           const uids = new Set(block.map((u) => u.id))
           const cands = s.doc.tags.filter((t) => uids.has(t.utterance_id) && t.status === 'candidate')
-          for (const c of cands) s.setTagStatus(c.id, key === 'y' ? 'confirmed' : 'rejected')
+          s.batch(() => { for (const c of cands) s.setTagStatus(c.id, key === 'y' ? 'confirmed' : 'rejected') })
           break
         }
         case '/':

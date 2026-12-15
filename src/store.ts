@@ -4,7 +4,7 @@ import { CodingDb, TableName, loadDoc, saveTables } from './db'
 import { buildInitialCodebook } from './lib/codebook'
 import {
   ClaimCell, ClaimMark, Code, DEFAULT_GROUP, Doc, ExtractRole, Interview, JournalEntry, Memo, MemoKind, MemoTarget, Settings, Tag, Theme, ThemeExtract, Utterance,
-  emptyDoc, EMPTY_MAP, MapState, groupColor, isInterviewerName, newId, nowIso,
+  emptyDoc, MapState, normalizeMap, groupColor, isInterviewerName, newId, nowIso,
 } from './types'
 import { RawUtterance, groupConsecutive } from './lib/parse'
 import { adjustSpan } from './lib/spans'
@@ -110,11 +110,7 @@ export class Store {
     const prev = this.doc
     const next = fn(prev)
     if (next === prev) return
-    if (opts.undoable !== false) {
-      this.undoStack.push(prev)
-      if (this.undoStack.length > 200) this.undoStack.shift()
-      this.redoStack = []
-    }
+    if (opts.undoable !== false && this.batchDepth === 0) this.pushUndo(prev)
     this.doc = next
     this.markDirty(next, prev)
     this.touch()
@@ -122,14 +118,18 @@ export class Store {
     this.emit()
     this.notifyChange(opts.remote ? 'remote' : 'local')
   }
-  // 複数の変更を Undo 1回分にまとめる
+  private batchDepth = 0
+  private pushUndo(prev: Doc) {
+    this.undoStack.push(prev)
+    if (this.undoStack.length > 200) this.undoStack.shift()
+    this.redoStack = []
+  }
+  // 複数の変更を Undo 1回分にまとめる。途中の状態は履歴に積まず、終わったときに1回だけ積む
   batch(fn: () => void) {
     const before = this.doc
-    const depth = this.undoStack.length
-    fn()
-    if (this.doc === before) return
-    this.undoStack.length = depth
-    this.undoStack.push(before)
+    this.batchDepth += 1
+    try { fn() } finally { this.batchDepth -= 1 }
+    if (this.batchDepth === 0 && this.doc !== before) { this.pushUndo(before); this.emit() }
   }
   private touch() {
     this.updatedAt = Date.now()
@@ -368,7 +368,8 @@ export class Store {
     this.apply((d) => {
       const before = d.codes.find((c) => c.id === id)
       if (!before) return d
-      let next: Doc = { ...d, codes: d.codes.map((c) => (c.id === id ? { ...c, ...patch } : c)) }
+      // 同じキーを持つ別のコードからは、キーを外す
+      let next: Doc = { ...d, codes: d.codes.map((c) => (c.id === id ? { ...c, ...patch } : patch.shortcut && c.shortcut === patch.shortcut ? { ...c, shortcut: null } : c)) }
       if (patch.label !== undefined && patch.label !== before.label) next = withLog(next, 'code:' + id, 'rename', `コード改名「${before.label}」 → 「${patch.label}」`)
       if (patch.description !== undefined && patch.description !== before.description) next = withLog(next, 'code:' + id, 'describe', `コード「${patch.label ?? before.label}」の説明を変更 → 「${patch.description}」`)
       if (patch.group !== undefined && patch.group !== before.group) next = withLog(next, 'code:' + id, 'group', `コード「${patch.label ?? before.label}」のグループ「${before.group}」 → 「${patch.group}」`)
@@ -508,6 +509,7 @@ export class Store {
       theme_extracts: d.theme_extracts.filter((x) => x.theme_id !== id),
       memos: d.memos.filter((m) => !(m.target === 'theme' && m.target_id === id)),
     }, 'theme:' + id, 'delete', `テーマ削除「${d.themes.find((t) => t.id === id)?.label ?? ''}」`))
+    this.apply((d) => Store.cleanMap(d), { undoable: false })
   }
   // 抜粋（タグ）1件ごとの、テーマへの所属・役割・メモ
   setThemeExtract(theme_id: string, tag_id: string, patch: Partial<Pick<ThemeExtract, 'include' | 'role' | 'note'>>) {
@@ -522,10 +524,19 @@ export class Store {
   }
 
   // ===== 分析の前提・日誌 =====
+  private static cleanMap(d: Doc): Doc {
+    const m = d.settings.map
+    if (!m) return d
+    const alive = new Set([...d.themes.map((t) => t.id), ...d.codes.map((c) => c.id)])
+    const pos = Object.fromEntries(Object.entries(m.pos ?? {}).filter(([id]) => alive.has(id)))
+    const links = (m.links ?? []).filter((l) => alive.has(l.a) && alive.has(l.b))
+    if (Object.keys(pos).length === Object.keys(m.pos ?? {}).length && links.length === (m.links ?? []).length) return d
+    return { ...d, settings: { ...d.settings, map: { ...m, pos, links } } }
+  }
   // テーママップの配置・関係線・保存した版
   updateMap(fn: (m: MapState) => MapState, log?: string) {
     this.apply((d) => {
-      const cur = { ...EMPTY_MAP, ...(d.settings.map ?? {}) }
+      const cur = normalizeMap(d.settings.map)
       const next = fn(cur)
       if (next === cur) return d
       const out: Doc = { ...d, settings: { ...d.settings, map: next } }

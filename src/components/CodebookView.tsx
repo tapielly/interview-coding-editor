@@ -119,7 +119,7 @@ function CodeDetail({ code }: { code: Code }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 16 }}>{code.short_id} {code.label}</h2>
         <span style={{ flex: 1 }} />
-        <button className="small" onClick={() => store.setUi({ selected_code_id: null })}>Theme 一覧へ</button>
+        <button className="small" onClick={() => store.setUi({ selected_code_id: null })}>テーマ一覧へ</button>
       </div>
       <div className="form-grid" style={{ marginTop: 10 }}>
         <label>ラベル</label><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
@@ -151,7 +151,7 @@ function CodeDetail({ code }: { code: Code }) {
         <h3>タグ数</h3>
         <div>全体：確定 {hits.filter((h) => h.tag.status === 'confirmed').length} ／ 候補 {hits.filter((h) => h.tag.status === 'candidate').length}</div>
         <div className="help">インタビュー別：{[...perIv.entries()].map(([k, v]) => `${k}=${v}`).join('、') || '—'}</div>
-        {themes.length > 0 && <div className="help">所属 Theme：{themes.map((t) => t.label).join('、')}</div>}
+        {themes.length > 0 && <div className="help">所属テーマ：{themes.map((t) => t.label).join('、')}</div>}
       </div>
 
       <div className="section">
@@ -188,38 +188,17 @@ function CodeDetail({ code }: { code: Code }) {
 
 function ThemeList() {
   const { doc } = useStore()
-  const counts = useMemo(() => countByCode(doc.tags), [doc.tags])
   return (
     <div>
-      <h2 style={{ margin: 0, fontSize: 16 }}>Theme（統合したコードの束）</h2>
-      <div className="help" style={{ margin: '4px 0 12px' }}>左でコードを選ぶと詳細。チェックを入れて下の欄から統合。</div>
-      {doc.themes.length === 0 && <div className="help">まだ Theme はありません。</div>}
-      {doc.themes.map((t) => {
-        const total = t.member_code_ids.reduce((a, id) => a + (counts.get(id)?.confirmed ?? 0), 0)
-        return (
-          <div key={t.id} className="theme-card">
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input value={t.label} onChange={(e) => store.updateTheme(t.id, { label: e.target.value })} style={{ fontWeight: 600 }} />
-              <span className="help">確定 {total}</span>
-              <span style={{ flex: 1 }} />
-              <button className="small danger" onClick={() => { if (confirm('統合を解除しますか？（コードは残ります）')) store.deleteTheme(t.id) }}>解除</button>
-            </div>
-            <input style={{ width: '100%', marginTop: 4 }} placeholder="rationale" value={t.rationale} onChange={(e) => store.updateTheme(t.id, { rationale: e.target.value })} />
-            <div className="members">
-              {t.member_code_ids.map((id) => { const c = doc.codes.find((x) => x.id === id); return c ? (
-                <span key={id} className="chip" style={{ background: c.color }} onClick={() => store.setUi({ selected_code_id: id })}>
-                  {c.short_id} {c.label}
-                  <span onClick={(e) => { e.stopPropagation(); store.updateTheme(t.id, { member_code_ids: t.member_code_ids.filter((m) => m !== id) }) }} title="外す">✕</span>
-                </span>
-              ) : null })}
-              <select value="" onChange={(e) => { if (e.target.value) store.updateTheme(t.id, { member_code_ids: [...t.member_code_ids, e.target.value] }) }}>
-                <option value="">＋コードを足す</option>
-                {doc.codes.filter((c) => !t.member_code_ids.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.short_id} {c.label}</option>)}
-              </select>
-            </div>
-          </div>
-        )
-      })}
+      <h2>テーマ候補と確定テーマ</h2>
+      <p className="help">左でコードにチェックを入れ、下の欄から候補を作れます。名前を選ぶとテーマ画面で定義や抜粋を見直せます。</p>
+      {doc.themes.map(t => (
+        <div className="theme-card" key={t.id}>
+          <button onClick={() => store.setUi({ view: 'themes', selected_theme_id: t.id })}>{t.label}</button>
+          <span className="help">　{t.status === 'theme' ? '確定' : '候補'}</span>
+        </div>
+      ))}
+      {!doc.themes.length && <button onClick={() => store.setUi({ view: 'themes' })}>テーマ画面へ</button>}
     </div>
   )
 }

@@ -35,8 +35,8 @@ export function MatrixView() {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: 16 }}>マトリクス</h2>
         <button className={'small' + (mode === 'code' ? ' primary' : '')} onClick={() => setMode('code')}>コード</button>
-        <button className={'small' + (mode === 'theme' ? ' primary' : '')} onClick={() => setMode('theme')}>Theme</button>
-        <span className="help">セル＝確定タグ数（候補は括弧）。クリックで該当発話。</span>
+        <button className={'small' + (mode === 'theme' ? ' primary' : '')} onClick={() => setMode('theme')}>テーマ</button>
+        <span className="help">セル＝確定タグ数（候補は括弧）。テーマは構成コード単位。クリックで該当発話。</span>
         <span style={{ flex: 1 }} />
         <button className="small" onClick={exportCsv}>CSV</button>
       </div>
@@ -96,8 +96,8 @@ export function MatrixView() {
 
       <div className="section" style={{ marginTop: 28 }}>
         <h2 style={{ fontSize: 16 }}>主張×人（○／△／×／—）</h2>
-        <div className="help" style={{ marginBottom: 6 }}>Theme ごとに、各人の発言がその主張を支持するかを手で入力（発言集 PDF 1ページ目の形式）。</div>
-        {doc.themes.length === 0 && <div className="help">Theme を作るとここに行が出ます。</div>}
+        <div className="help" style={{ marginBottom: 6 }}>テーマごとに、各人の発言がその主張を支持するかを手で入力（発言集 PDF 1ページ目の形式）。</div>
+        {doc.themes.length === 0 && <div className="help">テーマを作るとここに行が出ます。</div>}
         {doc.themes.length > 0 && (
           <table className="matrix">
             <thead><tr><th></th>{doc.interviews.map((iv) => <th key={iv.id}>{iv.code}</th>)}</tr></thead>

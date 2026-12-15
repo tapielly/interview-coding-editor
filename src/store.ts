@@ -120,6 +120,15 @@ export class Store {
     this.emit()
     this.notifyChange(opts.remote ? 'remote' : 'local')
   }
+  // 複数の変更を Undo 1回分にまとめる
+  batch(fn: () => void) {
+    const before = this.doc
+    const depth = this.undoStack.length
+    fn()
+    if (this.doc === before) return
+    this.undoStack.length = depth
+    this.undoStack.push(before)
+  }
   private touch() {
     this.updatedAt = Date.now()
     this.dirty.add('settings') // kv の updated_at も一緒に書く
@@ -297,6 +306,19 @@ export class Store {
     }))
   }
 
+  // 聞き手の名前（話者名に含まれる語）を変え、話者マッピングで決めていない発話の役割を付け直す
+  applyInterviewerPattern(pattern: string) {
+    this.apply((d) => ({
+      ...d,
+      settings: { ...d.settings, interviewer_pattern: pattern },
+      utterances: d.utterances.map((u) => {
+        if (d.settings.speaker_map[u.speaker_raw]) return u
+        const role = isInterviewerName(u.speaker_raw, pattern) ? '聞き手' : '語り手'
+        return role === u.role ? u : { ...u, role }
+      }),
+    }))
+  }
+
   // ===== 発話 =====
   toggleStar(utterance_id: string) {
     this.apply((d) => ({ ...d, utterances: d.utterances.map((u) => (u.id === utterance_id ? { ...u, starred: !u.starred } : u)) }))
@@ -446,7 +468,13 @@ export class Store {
     this.apply((d) => ({ ...d, tags: d.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
   }
   removeTag(id: string) {
-    this.apply((d) => ({ ...d, tags: d.tags.filter((t) => t.id !== id), theme_extracts: d.theme_extracts.filter((x) => x.tag_id !== id) }))
+    // 複数の発話にまたがる抜粋は、まとめて外す
+    this.apply((d) => {
+      const tag = d.tags.find((t) => t.id === id)
+      if (!tag) return d
+      const gone = new Set(tag.group_id ? d.tags.filter((t) => t.group_id === tag.group_id && t.code_id === tag.code_id).map((t) => t.id) : [id])
+      return { ...d, tags: d.tags.filter((t) => !gone.has(t.id)), theme_extracts: d.theme_extracts.filter((x) => !gone.has(x.tag_id)) }
+    })
   }
   setTagStatus(id: string, status: Tag['status']) {
     this.updateTag(id, { status })

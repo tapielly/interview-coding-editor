@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, Memo, Tag, Utterance } from '../types'
 import { TagChip } from './TagChip'
-import { getSelectionSpan } from '../lib/selection'
+import { getSelectionSpans } from '../lib/selection'
+import { uniqueExtracts } from '../lib/analysis'
+import { newId } from '../types'
+import { useServerSync } from '../lib/serversync'
+import { fromSeconds, player, toSeconds, usePlayer } from '../lib/audio'
 import { EditTextIcon, EyeIcon, PencilIcon, StarIcon } from './Icons'
 import { TypoReview } from './TypoReview'
 
@@ -13,6 +17,9 @@ export function TranscriptView() {
   const listRef = useRef<HTMLDivElement>(null)
   const iv = doc.interviews.find((i) => i.id === ui.current_interview_id)
   const [typoOpen, setTypoOpen] = useState(false)
+  const server = useServerSync()
+  const audio = usePlayer()
+  const audioFile = server.active && iv?.audio_file ? iv.audio_file : ''
 
   const codeMap = useMemo(() => new Map(doc.codes.map((c) => [c.id, c])), [doc.codes])
   const tagsByUtt = useMemo(() => {
@@ -109,8 +116,18 @@ export function TranscriptView() {
         <span className="help">
           {visible.length}/{blocks.length}
         </span>
+        <button className={'small' + (ui.reading_mode ? ' active' : '')} title="コード・蛍光ペン・候補・メモを隠して、まっさらな目で読み直す" onClick={() => store.setUi({ reading_mode: !ui.reading_mode })}>読み直し</button>
         <button className={'small' + (typoOpen ? ' active' : '')} title="AI に誤字・誤変換の修正案を出させる" onClick={() => setTypoOpen((o) => !o)}>誤字チェック</button>
       </div>
+      {audioFile && (
+        <div className="transcript-toolbar audio-bar">
+          <button className="small" onClick={() => (audio.file === audioFile ? player.toggle() : player.playAt(audioFile, toSeconds(blocks[0]?.[0]?.start_time ?? '0')))}>{audio.file === audioFile && audio.playing ? '❚❚ 停止' : '▶ 再生'}</button>
+          <button className="small" onClick={() => player.skip(-5)} title="5秒戻る">−5秒</button>
+          <button className="small" onClick={() => player.skip(5)} title="5秒進む">＋5秒</button>
+          <select value={audio.rate} onChange={(e) => player.setRate(Number(e.target.value))} title="再生速度">{[0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}倍</option>)}</select>
+          <span className="help">{audio.file === audioFile ? fromSeconds(audio.time) : ''} 　発話の時刻をクリックすると、そこから再生します</span>
+        </div>
+      )}
       {typoOpen && <TypoReview interview_id={iv.id} onClose={() => setTypoOpen(false)} />}
       {q && searchHits.length > 0 && (
         <div className="transcript-toolbar" style={{ maxHeight: 140, overflow: 'auto', display: 'block' }}>
@@ -135,6 +152,9 @@ export function TranscriptView() {
             memos={b.flatMap((u) => memosByUtt.get(u.id) ?? [])}
             current={b.some((u) => u.id === ui.current_utterance_id)}
             highlight={q}
+            reading={ui.reading_mode}
+            audioFile={audioFile}
+            playing={!!audioFile && audio.file === audioFile && audio.playing && isNow(b, audio.time)}
           />
         ))}
         {visible.length === 0 && <div className="empty">該当する発話がありません</div>}
@@ -143,8 +163,15 @@ export function TranscriptView() {
   )
 }
 
+// 再生位置がこのブロックの中にあるか（開始時刻から次の発話までの目安）
+function isNow(block: Utterance[], t: number): boolean {
+  const s = toSeconds(block[0].start_time)
+  const e = toSeconds(block[block.length - 1].start_time) + Math.max(4, Math.ceil(block[block.length - 1].text.length / 6))
+  return t >= s && t < e
+}
+
 function UtteranceBlock({
-  block, codeMap, tagsByUtt, memos, current, highlight,
+  block, codeMap, tagsByUtt, memos, current, highlight, reading, audioFile, playing,
 }: {
   block: Utterance[]
   codeMap: Map<string, Code>
@@ -152,21 +179,25 @@ function UtteranceBlock({
   memos: Memo[]
   current: boolean
   highlight: string
+  reading: boolean
+  audioFile: string
+  playing: boolean
 }) {
   const first = block[0]
   const [memoOpen, setMemoOpen] = useState(false)
   const [editing, setEditing] = useState<string | null>(null) // 編集中の発話 id
-  const tags = block.flatMap((u) => tagsByUtt.get(u.id) ?? [])
+  const tags = reading ? [] : block.flatMap((u) => tagsByUtt.get(u.id) ?? [])
+  if (reading) memos = []
   const starred = block.some((u) => u.starred)
   const hidden = block.every((u) => u.hidden)
   return (
     <div
-      className={'utt' + (current ? ' current' : '') + (first.role === '聞き手' ? ' interviewer' : ' narrator') + (hidden ? ' hidden' : '')}
+      className={'utt' + (current ? ' current' : '') + (first.role === '聞き手' ? ' interviewer' : ' narrator') + (hidden ? ' hidden' : '') + (playing ? ' playing' : '')}
       data-utt={first.id}
       onClick={() => store.setUi({ current_utterance_id: first.id })}
     >
       <div className="utt-head">
-        <div className="utt-time">{first.start_time}</div>
+        <div className={'utt-time' + (audioFile ? ' playable' : '')} title={audioFile ? 'クリックでここから再生' : undefined} onClick={audioFile ? (e) => { e.stopPropagation(); player.playAt(audioFile, toSeconds(first.start_time)) } : undefined}>{first.start_time}</div>
         <div className="utt-speaker" title={first.speaker}>{first.speaker}</div>
       </div>
       <div className="utt-body">
@@ -176,7 +207,7 @@ function UtteranceBlock({
               <TextEditor key={u.id} utterance={u} onDone={() => setEditing(null)} />
             ) : (
               <span key={u.id} className="utt-text" data-utt-text={u.id} title="ダブルクリックで本文を編集" onDoubleClick={(e) => { e.stopPropagation(); setEditing(u.id) }}>
-                <HighlightedText text={u.text} tags={(tagsByUtt.get(u.id) ?? []).filter((t) => t.span && t.status !== 'rejected')} codeMap={codeMap} q={highlight} />
+                <HighlightedText text={u.text} tags={reading ? [] : (tagsByUtt.get(u.id) ?? []).filter((t) => t.span && t.status !== 'rejected')} codeMap={codeMap} q={highlight} />
                 {' '}
               </span>
             ),
@@ -184,8 +215,7 @@ function UtteranceBlock({
         </div>
         {(tags.some((t) => t.status !== 'rejected') || memos.length > 0 || memoOpen) && (
           <div className="utt-sub">
-            {tags
-              .filter((t) => t.status !== 'rejected')
+            {uniqueExtracts(tags.filter((t) => t.status !== 'rejected'))
               .map((t) => (
                 <TagChip key={t.id} tag={t} code={codeMap.get(t.code_id)} utteranceText={block.find((u) => u.id === t.utterance_id)?.text ?? ''} />
               ))}
@@ -318,16 +348,29 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
   return <>{out}</>
 }
 
-// キー操作・コードのクリックからのタグ付け：選択範囲があれば span つき
+// キー操作・コードのクリックからのタグ付け。
+// 選択範囲があればその部分だけに付ける。選択が複数の発話にまたがるときは、1つの抜粋としてまとめて付ける。
+// 選択がなければ、今の行（同じ話者の一続き）全体に付ける／外す。
 export function tagCurrentUtterance(code_id: string) {
   const ui = store.ui
-  const sel = getSelectionSpan()
-  if (sel) {
-    store.addTag(sel.utterance_id, code_id, sel.span)
-    store.setUi({ current_utterance_id: sel.utterance_id })
+  const lens = new Map(store.doc.utterances.map((u) => [u.id, u.text.length]))
+  const spans = getSelectionSpans((id) => lens.get(id) ?? 0)
+  if (spans.length > 0) {
+    const group = spans.length > 1 ? newId('ex') : undefined
+    store.batch(() => {
+      for (const sp of spans) store.addTag(sp.utterance_id, code_id, sp.span, 'human', '', group)
+    })
     window.getSelection()?.removeAllRanges()
     return
   }
   if (!ui.current_utterance_id) return
-  store.toggleTag(ui.current_utterance_id, code_id)
+  const block = store.displayBlocks(ui.current_interview_id ?? '').find((b) => b.some((u) => u.id === ui.current_utterance_id)) ?? []
+  if (block.length <= 1) { store.toggleTag(ui.current_utterance_id, code_id); return }
+  // 一続きの行：すでに行全体に付いていれば外す。なければ全部の発話に、1つの抜粋として付ける
+  const ids = new Set(block.map((u) => u.id))
+  const existing = store.doc.tags.filter((t) => ids.has(t.utterance_id) && t.code_id === code_id && t.span === null && t.status !== 'rejected')
+  store.batch(() => {
+    if (existing.length > 0) for (const t of existing) store.removeTag(t.id)
+    else { const group = newId('ex'); for (const u of block) store.addTag(u.id, code_id, null, 'human', '', group) }
+  })
 }

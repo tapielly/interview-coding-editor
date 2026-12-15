@@ -7,10 +7,41 @@ export function isCounted(t: Tag): boolean {
   return t.status === 'confirmed'
 }
 
+// 複数の発話にまたがる抜粋は、同じ group_id を持つタグの集まり。数えるときは1件として扱う
+export function extractKey(t: Tag): string {
+  return t.group_id ? `${t.code_id}|${t.group_id}` : t.id
+}
+// 抜粋ごとに代表のタグを1つだけ残す（並びは元のまま）
+export function uniqueExtracts(tags: Tag[]): Tag[] {
+  const seen = new Set<string>()
+  const out: Tag[] = []
+  for (const t of tags) {
+    const k = extractKey(t)
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(t)
+  }
+  return out
+}
+// 抜粋の本文。複数の発話にまたがるときは、発話の順につないで返す
+export function extractText(doc: Doc, tag: Tag): { text: string; utterances: Utterance[] } {
+  const utts = new Map(doc.utterances.map((u) => [u.id, u]))
+  const members = tag.group_id ? doc.tags.filter((t) => t.group_id === tag.group_id && t.code_id === tag.code_id) : [tag]
+  const rows = members.map((t) => ({ t, u: utts.get(t.utterance_id) })).filter((r): r is { t: Tag; u: Utterance } => !!r.u).sort((a, b) => a.u.index - b.u.index)
+  const parts: string[] = []
+  let last = ''
+  for (const { t, u } of rows) {
+    const body = t.span ? u.text.slice(t.span[0], t.span[1]) : u.text
+    parts.push(rows.some((r) => r.u.speaker !== rows[0].u.speaker) && u.speaker !== last ? `${u.speaker}：${body}` : body)
+    last = u.speaker
+  }
+  return { text: parts.join(' '), utterances: rows.map((r) => r.u) }
+}
+
 // コード別タグ数（全体）
 export function countByCode(tags: Tag[]): Map<string, { confirmed: number; candidate: number }> {
   const m = new Map<string, { confirmed: number; candidate: number }>()
-  for (const t of tags) {
+  for (const t of uniqueExtracts(tags.filter((x) => x.status !== 'rejected'))) {
     if (t.status === 'rejected') continue
     const e = m.get(t.code_id) ?? { confirmed: 0, candidate: 0 }
     if (t.status === 'confirmed') e.confirmed += 1
@@ -37,7 +68,7 @@ export function buildMatrix(
   for (const r of rows) for (const cid of r.code_ids) codeToRows.set(cid, [...(codeToRows.get(cid) ?? []), r.id])
   const out = new Map<string, Map<string, MatrixCell>>()
   for (const r of rows) out.set(r.id, new Map())
-  for (const t of doc.tags) {
+  for (const t of uniqueExtracts(doc.tags.filter((x) => x.status !== 'rejected'))) {
     if (t.status === 'rejected') continue
     const iv = uttToInterview.get(t.utterance_id)
     if (!iv) continue

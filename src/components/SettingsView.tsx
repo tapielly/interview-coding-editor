@@ -54,8 +54,12 @@ export function SettingsView() {
 
   return (
     <div className="page">
-      <h2>ファイル同期（Google Drive などの同期フォルダ）</h2>
+      <h2>保存と同期</h2>
       <SyncSettings />
+
+      <h2 style={{ marginTop: 28 }}>聞き手の名前</h2>
+      <div className="help" style={{ marginBottom: 6 }}>話者名にこの語を含む人を「聞き手」として緑で表示します（複数は | で区切る）。下の話者マッピングで個別に決めた話者は、そちらが優先です。</div>
+      <input style={{ width: 320 }} defaultValue={doc.settings.interviewer_pattern} key={doc.settings.interviewer_pattern} onBlur={(e) => { if (e.target.value !== doc.settings.interviewer_pattern) store.applyInterviewerPattern(e.target.value) }} placeholder="例：Yamada|山田" />
 
       <h2 style={{ marginTop: 28 }}>話者のマッピング</h2>
       <div className="help" style={{ marginBottom: 6 }}>取り込み時に記憶した対応。変更すると既存の発話にも反映します。</div>
@@ -94,7 +98,8 @@ export function SettingsView() {
         <span className="help">{log}</span>
       </div>
 
-      <h3 style={{ marginTop: 16, fontSize: 14 }}>候補の承認率（コード別）</h3>
+      <h3 style={{ marginTop: 16, fontSize: 14 }}>AI 候補の扱い（コード別）</h3>
+      <div className="help" style={{ marginBottom: 4 }}>AI 補助の運用の目安です。分析の正確さを示す数字ではありません。</div>
       {rates.size === 0 && <div className="help">まだ AI 候補がありません。</div>}
       {rates.size > 0 && (
         <table className="matrix">

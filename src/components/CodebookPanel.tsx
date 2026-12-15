@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, groupsOf } from '../types'
-import { countByCode } from '../lib/analysis'
+import { countByCode, uniqueExtracts } from '../lib/analysis'
 import { tagCurrentUtterance } from './TranscriptView'
 
 // 右カラム：コードブック（クリックでタグ付け、ショートカット割り当て）
@@ -18,7 +18,7 @@ export function CodebookPanel() {
     const m = new Map<string, number>()
     if (!ui.current_interview_id) return m
     const uids = new Set(doc.utterances.filter((u) => u.interview_id === ui.current_interview_id).map((u) => u.id))
-    for (const t of doc.tags) if (t.status === 'confirmed' && uids.has(t.utterance_id)) m.set(t.code_id, (m.get(t.code_id) ?? 0) + 1)
+    for (const t of uniqueExtracts(doc.tags.filter((x) => x.status === 'confirmed'))) if (uids.has(t.utterance_id)) m.set(t.code_id, (m.get(t.code_id) ?? 0) + 1)
     return m
   }, [doc.tags, doc.utterances, ui.current_interview_id])
 

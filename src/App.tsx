@@ -103,7 +103,7 @@ export default function App() {
         <SyncBar />
         <button className="small" disabled={!store.canUndo} onClick={() => store.undo()} title="⌘Z">↶ Undo</button>
         <button className="small" disabled={!store.canRedo} onClick={() => store.redo()} title="⇧⌘Z">↷ Redo</button>
-        <span className="status">{ui.saving ? '保存中…' : '自動保存'} ・ {doc.interviews.length} 本 ・ タグ {doc.tags.filter((t) => t.status === 'confirmed').length}</span>
+        <span className="status">{ui.saving ? '保存中…' : '自動保存'} ・ {doc.interviews.length} 本 ・ 抜粋 {new Set(doc.tags.filter((t) => t.status === 'confirmed').map((t) => t.group_id ? t.code_id + t.group_id : t.id)).size}</span>
       </div>
       <div className="main">
         {ui.view === 'transcript' && (<><InterviewList /><TranscriptView /><CodebookPanel /></>)}

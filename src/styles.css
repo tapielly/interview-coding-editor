@@ -186,3 +186,17 @@ table.matrix select { padding: 1px 2px; }
 .quick-create { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
 .quick-create button { overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
 .quick-create select { flex: 1; min-width: 0; }
+
+/* ---- フォルダ取り込み・通読の記録・音声 ---- */
+.folder-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.folder-table td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.folder-table tr.same td { color: var(--fg-2); }
+.folder-table tr.updated .st { color: #8a5a00; font-weight: 600; }
+.folder-table tr.new .st { color: var(--accent); font-weight: 600; }
+.iv-checks { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.iv-checks label { display: inline-flex; gap: 3px; align-items: center; cursor: pointer; }
+.iv-checks input { margin: 0; }
+.audio-bar { background: var(--bg); }
+.utt-time.playable { cursor: pointer; }
+.utt-time.playable:hover { color: var(--accent); text-decoration: underline; }
+.utt.playing { box-shadow: inset 3px 0 0 var(--accent); }

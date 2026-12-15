@@ -1,7 +1,33 @@
+import { useState } from 'react'
 import { fileSync, useSyncState } from '../lib/filesync'
+import { serverSync, useServerSync } from '../lib/serversync'
 
 // 上部バー：ファイル同期の状態と操作
 export function SyncBar() {
+  const sv = useServerSync()
+  if (sv.active) return <ServerBar />
+  return <FileBar />
+}
+
+// ローカルサーバで開いているとき
+function ServerBar() {
+  const s = useServerSync()
+  const label = { connected: '保存済み', syncing: '保存中…', conflict: '衝突', error: '保存できていません', disconnected: '接続中…' }[s.status as string] ?? s.status
+  const cls = { conflict: ' bad', error: ' bad', connected: ' ok', syncing: ' ok' }[s.status as string] ?? ''
+  return (
+    <>
+      {s.others.length > 0 && <span className="syncbar warn" title="同時に編集すると衝突します。片方を閉じてください">別の PC でも開いています：{s.others.join('、')}</span>}
+      <span className={'syncbar' + cls} title={s.message || (s.lastSynced ? '最終保存 ' + new Date(s.lastSynced).toLocaleTimeString() + '（data/coding.json）' : '')}>
+        <span>{label}</span>
+        {s.status === 'conflict' && <button className="small primary" onClick={() => serverSync.resolveConflict('file')}>ファイルを採る</button>}
+        {s.status === 'conflict' && <button className="small" onClick={() => serverSync.resolveConflict('local')}>こちらを採る</button>}
+        {s.status === 'error' && <button className="small" onClick={() => serverSync.retry()}>再試行</button>}
+      </span>
+    </>
+  )
+}
+
+function FileBar() {
   const s = useSyncState()
   const label = {
     unsupported: '同期：非対応',
@@ -28,6 +54,32 @@ export function SyncBar() {
 
 // 設定画面の同期セクション
 export function SyncSettings() {
+  const sv = useServerSync()
+  if (sv.active) return <ServerSettings />
+  return <FileSettings />
+}
+
+function ServerSettings() {
+  const s = useServerSync()
+  const [msg, setMsg] = useState('')
+  return (
+    <div>
+      <div className="help" style={{ marginBottom: 6 }}>
+        このツールのフォルダにある <code>data/coding.json</code> に自動で保存しています。約10分ごとに <code>data/backup</code> へ控えも取ります。
+        Google Drive が各 PC に配るので、別の PC でも同じフォルダの「起動」から続きができます。同時に2台で開かないでください。
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b>状態：</b><span>{s.status === 'connected' ? '保存済み' : s.status === 'syncing' ? '保存中' : s.status}</span>
+        {s.message && <span className="help">{s.message}</span>}
+        <button className="small" onClick={async () => setMsg((await serverSync.backupNow()) ? '控えを取りました' : '控えを取れませんでした')}>いま控えを取る</button>
+        {msg && <span className="help">{msg}</span>}
+      </div>
+      {s.lastSynced > 0 && <div className="help" style={{ marginTop: 4 }}>最終保存：{new Date(s.lastSynced).toLocaleString()}</div>}
+    </div>
+  )
+}
+
+function FileSettings() {
   const s = useSyncState()
   return (
     <div>

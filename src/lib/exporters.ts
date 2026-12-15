@@ -1,5 +1,6 @@
 // ===== 書き出し（仕様書 §2.5） =====
 import { Doc, Interview, Tag, Utterance } from '../types'
+import { extractText, uniqueExtracts } from './analysis'
 
 function csvCell(s: string): string {
   return '"' + s.replace(/"/g, '""') + '"'
@@ -10,6 +11,7 @@ export interface QuoteRow {
   utterance: Utterance
   tag: Tag
   code_label: string
+  group_text?: string // 複数の発話にまたがる抜粋のとき、つないだ本文
 }
 
 export function collectQuotes(doc: Doc, code_ids: string[], includeCandidates = false): QuoteRow[] {
@@ -18,7 +20,7 @@ export function collectQuotes(doc: Doc, code_ids: string[], includeCandidates = 
   const codes = new Map(doc.codes.map((c) => [c.id, c]))
   const set = new Set(code_ids)
   const rows: QuoteRow[] = []
-  for (const t of doc.tags) {
+  for (const t of uniqueExtracts(doc.tags.filter((x) => x.status !== 'rejected'))) {
     if (!set.has(t.code_id)) continue
     if (t.status === 'rejected') continue
     if (t.status === 'candidate' && !includeCandidates) continue
@@ -26,7 +28,7 @@ export function collectQuotes(doc: Doc, code_ids: string[], includeCandidates = 
     if (!u) continue
     const iv = ivs.get(u.interview_id)
     if (!iv) continue
-    rows.push({ interview: iv, utterance: u, tag: t, code_label: codes.get(t.code_id)?.label ?? '' })
+    rows.push({ interview: iv, utterance: u, tag: t, code_label: codes.get(t.code_id)?.label ?? '', ...(t.group_id ? { group_text: extractText(doc, t).text } : {}) })
   }
   rows.sort((a, b) => a.interview.code.localeCompare(b.interview.code) || a.utterance.index - b.utterance.index)
   return rows
@@ -46,7 +48,7 @@ export function quotesToMarkdown(title: string, rows: QuoteRow[]): string {
       lines.push(`## ${r.code_label}`, '')
       lastCode = r.code_label
     }
-    lines.push(`- **${r.interview.code}**（${r.utterance.start_time}・${r.utterance.speaker}）${boldSpan(r.utterance.text, r.tag.span).replace(/\n/g, ' ')}`)
+    lines.push(`- **${r.interview.code}**（${r.utterance.start_time}・${r.utterance.speaker}）${(r.group_text ?? boldSpan(r.utterance.text, r.tag.span)).replace(/\n/g, ' ')}`)
     if (r.tag.note) lines.push(`  - note: ${r.tag.note}`)
   }
   return lines.join('\n') + '\n'
@@ -60,8 +62,8 @@ export function quotesToCsv(rows: QuoteRow[]): string {
       r.interview.code,
       r.utterance.start_time,
       r.utterance.speaker,
-      r.utterance.text,
-      r.tag.span ? r.utterance.text.slice(r.tag.span[0], r.tag.span[1]) : '',
+      r.group_text ?? r.utterance.text,
+      r.group_text ? '' : r.tag.span ? r.utterance.text.slice(r.tag.span[0], r.tag.span[1]) : '',
       r.tag.note,
       r.tag.status,
     ]

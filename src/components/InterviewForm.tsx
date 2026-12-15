@@ -12,6 +12,7 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
   const [date, setDate] = useState(iv?.date ?? '')
   const [attrs, setAttrs] = useState<Record<string, string>>({ ...(iv?.attrs ?? {}) })
   const [extraKey, setExtraKey] = useState('')
+  const [caseNote, setCaseNote] = useState(iv?.case_note ?? '')
   if (!iv) return null
   const keys = [...ATTR_KEYS, ...Object.keys(attrs).filter((k) => !ATTR_KEYS.includes(k))]
   return (
@@ -33,6 +34,8 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
             <input value={extraKey} onChange={(e) => setExtraKey(e.target.value)} placeholder="項目名" />
             <button className="small" onClick={() => { if (extraKey.trim()) { setAttrs({ ...attrs, [extraKey.trim()]: '' }); setExtraKey('') } }}>追加</button>
           </div>
+          <label>この人の語りについて</label>
+          <textarea value={caseNote} onChange={(e) => setCaseNote(e.target.value)} rows={5} placeholder="置かれた状況、語りの転換点、前後で食い違う発言、受けた印象など。テーマに切り分ける前の、その人全体の読み。" />
           <label>元ファイル</label>
           <div className="help">{iv.source_file}</div>
         </div>
@@ -40,7 +43,7 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
           <button className="danger" onClick={() => { if (confirm(`インタビュー ${iv.code} を削除しますか？発話とタグも消えます（Undo 可）`)) { store.deleteInterview(iv.id); onClose() } }}>削除</button>
           <span style={{ flex: 1 }} />
           <button onClick={onClose}>キャンセル</button>
-          <button className="primary" onClick={() => { store.updateInterview(iv.id, { code, name, date, attrs }); onClose() }}>保存</button>
+          <button className="primary" onClick={() => { store.updateInterview(iv.id, { code, name, date, attrs, case_note: caseNote }); onClose() }}>保存</button>
         </div>
       </div>
     </div>

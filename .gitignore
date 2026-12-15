@@ -11,3 +11,5 @@ data/
 coding*.json
 *.env
 .env*
+
+.local-deploy-path

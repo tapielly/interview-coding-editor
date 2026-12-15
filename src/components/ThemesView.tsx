@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { store, useStore } from '../store'
 import { Doc, ExtractRole, MemoKind, Theme } from '../types'
 import { countByCode } from '../lib/analysis'
-import { domainSummaryHints, Extract, extractContext, extractSpread, indexExtracts, memoKinds, themeTree } from '../lib/themes'
+import { domainSummaryHints, Extract, extractLines, extractSpread, indexExtracts, memoKinds, themeTree } from '../lib/themes'
 import { BlurField } from './JournalView'
 import '../themes.css'
 
@@ -162,10 +162,11 @@ function Review({ doc, theme, extracts: { included, excluded } }: Props & { extr
   </div>
 }
 
-function Passage({ item, context = 0, doc }: { item: Extract; context?: number; doc?: Doc }) {
+function Passage({ item, context = 0 }: { item: Extract; context?: number; doc?: Doc }) {
   const { utterance: u, tag, interview, code } = item
-  const rows = context && doc ? extractContext(doc, u.id, context, context) : [u]
-  const span = tag.span
+  // 複数の発話にまたがる抜粋は全部の発話を並べ、その前後に文脈を足す
+  const rows = extractLines(store.doc, tag, context)
+  const many = rows.length > 1
   return <>
     <div className="ta-row help">
       {u.starred && '★'} {interview.code} ・ {u.start_time} ・ {u.speaker}
@@ -173,10 +174,10 @@ function Passage({ item, context = 0, doc }: { item: Extract; context?: number; 
       {tag.status === 'candidate' && '候補タグ'}
       {item.include === true && '個別追加'}
     </div>
-    {rows.map(line => <div key={line.id} className={'utt-text ' + (line.role === '聞き手' ? 'ta-interviewer ' : '') +
-      (line.id !== u.id ? 'ta-context' : context ? 'ta-focus' : '')}>
-      {line.hidden && '〔非表示〕'}{context > 0 && <b>{line.speaker}　</b>}
-      {line.id === u.id && span ? <>{u.text.slice(0, span[0])}<mark>{u.text.slice(...span)}</mark>{u.text.slice(span[1])}</> : line.text}
+    {rows.map(({ u: line, member, span }) => <div key={line.id} className={'utt-text ' + (line.role === '聞き手' ? 'ta-interviewer ' : '') +
+      (!member ? 'ta-context' : context ? 'ta-focus' : '')}>
+      {line.hidden && '〔非表示〕'}{many && <b>{line.speaker}　</b>}
+      {member && span ? <>{line.text.slice(0, span[0])}<mark>{line.text.slice(...span)}</mark>{line.text.slice(span[1])}</> : line.text}
     </div>)}
   </>
 }

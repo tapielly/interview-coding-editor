@@ -1,6 +1,7 @@
 /// <reference lib="es2022.intl" />
 import { Code, Doc, Interview, MemoKind, PREMISE_FIELDS, Premises, Tag, Theme, ThemeExtract, Utterance } from '../types'
 import { boldSpan } from './exporters'
+import { extractText, uniqueExtracts } from './analysis'
 
 export interface Extract extends Pick<ThemeExtract, 'role' | 'note' | 'include'> {
   tag: Tag
@@ -15,7 +16,8 @@ export function indexExtracts(doc: Doc) {
   const utterances = new Map(doc.utterances.map(u => [u.id, u]))
   const interviews = new Map(doc.interviews.map(i => [i.id, i]))
   const codes = new Map(doc.codes.map(c => [c.id, c]))
-  const tags = doc.tags.flatMap(tag => {
+  // 複数の発話にまたがる抜粋は、先頭のタグを代表にして1件として扱う
+  const tags = uniqueExtracts(doc.tags).flatMap(tag => {
     if (tag.status === 'rejected') return []
     const utterance = utterances.get(tag.utterance_id)
     const interview = utterance && interviews.get(utterance.interview_id)
@@ -59,6 +61,18 @@ export function extractContext(doc: Doc, utterance_id: string, before: number, a
   const rows = doc.utterances.filter(u => u.interview_id === current.interview_id).sort((a, b) => a.index - b.index)
   const i = rows.indexOf(current)
   return rows.slice(Math.max(0, i - before), i + after + 1)
+}
+
+// 抜粋を表示するための行。複数の発話にまたがる抜粋は全部の発話を含め、前後に context 発話ずつ足す
+export function extractLines(doc: Doc, tag: Tag, context = 0): Array<{ u: Utterance; member: boolean; span: [number, number] | null }> {
+  const members = new Map((tag.group_id ? doc.tags.filter(t => t.group_id === tag.group_id && t.code_id === tag.code_id) : [tag]).map(t => [t.utterance_id, t]))
+  const first = doc.utterances.find(u => u.id === tag.utterance_id)
+  if (!first) return []
+  const rows = doc.utterances.filter(u => u.interview_id === first.interview_id).sort((a, b) => a.index - b.index)
+  const idx = rows.map((u, i) => (members.has(u.id) ? i : -1)).filter(i => i >= 0)
+  if (idx.length === 0) return []
+  return rows.slice(Math.max(0, idx[0] - context), idx[idx.length - 1] + context + 1)
+    .map(u => ({ u, member: members.has(u.id), span: members.get(u.id)?.span ?? null }))
 }
 
 // 循環を閉じる辺だけを無視し、親から順に深さを付けて返す。
@@ -134,10 +148,10 @@ export function journalToMarkdown(doc: Doc) {
   ])].join('\n\n') + '\n'
 }
 
-function quote({ interview, utterance: u, tag, note }: Extract) {
+function quote({ interview, utterance: u, tag, note }: Extract, doc: Doc) {
   const source = [interview.code, u.start_time, u.speaker]
   if (tag.status === 'candidate') source.push('候補タグ')
-  const text = boldSpan(u.text, tag.span).replace(/\n/g, ' ')
+  const text = (tag.group_id ? extractText(doc, tag).text : boldSpan(u.text, tag.span)).replace(/\n/g, ' ')
   return '- ' + (u.starred ? '★' : '') + source.join('・') + '　' + text + (note ? '\n  - ' + note.replace(/\n/g, '\n    ') : '')
 }
 
@@ -156,8 +170,8 @@ export function themeReportMarkdown(doc: Doc) {
     const { included } = resolve(t.id)
     const priority = (x: Extract) => Number(x.utterance.starred || x.role === 'support')
     const support = included.filter(x => x.role !== 'tension').sort((a, b) => priority(b) - priority(a))
-    lines.push('', '### 支持する抜粋（未設定を含む）', '', ...support.slice(0, 5).map(quote))
-    lines.push('', '### 緊張・反例の抜粋', '', ...included.filter(x => x.role === 'tension').map(quote))
+    lines.push('', '### 支持する抜粋（未設定を含む）', '', ...support.slice(0, 5).map(x => quote(x, doc)))
+    lines.push('', '### 緊張・反例の抜粋', '', ...included.filter(x => x.role === 'tension').map(x => quote(x, doc)))
     lines.push('', '### 解釈メモ', '')
     for (const [kind, label] of memoKinds) {
       for (const m of doc.memos) {

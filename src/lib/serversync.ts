@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import { store } from '../store'
 import { exportJsonSafe, importJson } from './json'
 import type { SyncState } from './filesync'
+import { emptyDoc } from '../types'
 
 export interface TranscriptFile { name: string; size: number; mtime: number }
 export interface ServerInfo { app: string; host: string; others: string[]; version: string; transcripts_dir: string; has_transcripts: boolean; audio: string[] }
@@ -63,6 +64,8 @@ class ServerSync {
       const { version, content } = await this.fetchData()
       const pending = ls(LS_PENDING) === '1'
       if (!content.trim()) {
+        // データファイルがまだ無い。このブラウザに別のフォルダで使ったときの写しが残っていても持ち込まず、空から始める
+        if (!pending) store.replaceDoc(emptyDoc(), { remote: true, updatedAt: Date.now() })
         this.version = ''
         this.dirty = true
         await this.writeNow()

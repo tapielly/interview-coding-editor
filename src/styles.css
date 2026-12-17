@@ -71,7 +71,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; background: va
 /* ===== 書き起こし画面：一覧｜本文｜コード ===== */
 .col-left { width: clamp(184px, 15vw, 236px); flex: none; border-right: 1px solid var(--edge); overflow: auto; background: var(--app); }
 .col-center { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); container-type: inline-size; }
-.col-right { width: clamp(204px, 18vw, 280px); flex: none; border-left: 1px solid var(--edge); overflow: auto; background: var(--app); user-select: none; }
+.col-right { width: var(--codes-width, clamp(204px, 18vw, 280px)); max-width: 60vw; position: relative; flex: none; border-left: 1px solid var(--edge); overflow: auto; background: var(--app); user-select: none; }
 .pane-head { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px; font-weight: 700; white-space: nowrap; position: sticky; top: 0; background: var(--app); z-index: 2; border-bottom: 1px solid var(--edge); }
 
 /* --- インタビュー一覧 --- */
@@ -314,3 +314,8 @@ table.matrix select { padding: 1px 2px; }
 .group-zone { border-radius: 8px; outline: 2px solid transparent; outline-offset: -2px; }
 body.dragging-code .group-zone { outline-color: var(--line); padding-bottom: 6px; }
 .group-zone.drop-over { outline-color: var(--accent) !important; background: var(--soft); }
+
+/* 右のコード一覧の幅を変えるつまみ（左の縁をドラッグ。ダブルクリックで元の幅） */
+.col-resize { position: sticky; float: left; top: 0; left: 0; width: 7px; height: 100%; margin-right: -7px; cursor: col-resize; z-index: 6; }
+.col-resize:hover, .col-resize.on { background: linear-gradient(90deg, var(--accent) 0 2px, transparent 2px); }
+body.resizing { cursor: col-resize; user-select: none; }

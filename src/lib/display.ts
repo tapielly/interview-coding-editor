@@ -2,9 +2,9 @@
 import { useSyncExternalStore } from 'react'
 import type { SelectionSpan } from './selection'
 
-export interface Display { dark: boolean; font: number; leading: number; gap: number; sidebar: boolean; codes: boolean; follow: boolean }
+export interface Display { dark: boolean; font: number; leading: number; gap: number; sidebar: boolean; codes: boolean; follow: boolean; codesWidth: number }
 const KEY = 'coding-tool:display'
-const DEFAULTS: Display = { dark: true, font: 15, leading: 1.7, gap: 4, sidebar: true, codes: true, follow: true }
+const DEFAULTS: Display = { dark: true, font: 15, leading: 1.7, gap: 4, sidebar: true, codes: true, follow: true, codesWidth: 0 }
 
 function load(): Display {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS }
@@ -27,6 +27,9 @@ class DisplayStore {
     r.style.setProperty('--size', this.state.font + 'px')
     r.style.setProperty('--leading', String(this.state.leading))
     r.style.setProperty('--block-gap', this.state.gap + 'px')
+    // 右のコード一覧の幅（0 は自動）
+    if (this.state.codesWidth > 0) r.style.setProperty('--codes-width', this.state.codesWidth + 'px')
+    else r.style.removeProperty('--codes-width')
   }
 }
 export const display = new DisplayStore()

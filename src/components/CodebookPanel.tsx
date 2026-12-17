@@ -4,7 +4,7 @@ import { store, useStore } from '../store'
 import { Code, groupsOf, groupColor } from '../types'
 import { countByCode, uniqueExtracts } from '../lib/analysis'
 import { tagCurrentUtterance } from './TranscriptView'
-import { pending } from '../lib/display'
+import { display, pending } from '../lib/display'
 import { Icon } from './Icons'
 
 // 右カラム：コードブック（クリックでタグ付け、ショートカット割り当て）
@@ -65,6 +65,20 @@ export function CodebookPanel() {
 
   return (
     <div className="col-right">
+      <div
+        className="col-resize"
+        title="ドラッグで幅を変える（ダブルクリックで元の幅）"
+        onDoubleClick={() => display.set({ codesWidth: 0 })}
+        onPointerDown={(e) => {
+          e.preventDefault()
+          const handle = e.currentTarget, panel = handle.parentElement!
+          const startX = e.clientX, startW = panel.getBoundingClientRect().width
+          handle.classList.add('on'); document.body.classList.add('resizing')
+          const move = (ev: PointerEvent) => display.set({ codesWidth: Math.round(Math.max(160, Math.min(window.innerWidth * 0.6, startW + startX - ev.clientX))) })
+          const up = () => { handle.classList.remove('on'); document.body.classList.remove('resizing'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+        }}
+      />
       <div className="pane-head">
         コード
         <span className="spacer" />

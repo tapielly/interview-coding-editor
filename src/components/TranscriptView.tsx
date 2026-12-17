@@ -77,7 +77,7 @@ export function TranscriptView() {
   const q = ui.search.trim().toLowerCase()
   const searchHits = useMemo(() => (q ? doc.utterances.filter((u) => u.text.toLowerCase().includes(q)) : []), [doc.utterances, q])
 
-  const blocks = useMemo(() => (iv ? store.displayBlocks(iv.id) : []), [iv, doc.utterances])
+  const blocks = useMemo(() => (iv ? store.displayBlocks(iv.id) : []), [iv, doc.utterances, ui.filter])
 
   const visible = useMemo(() => {
     return blocks.filter((b) => {
@@ -352,7 +352,7 @@ function UtteranceBlock({
         <button className={'icon' + (starred ? ' star-on' : '')} title="面白い（s）" onClick={() => store.toggleStar(first.id)}><StarIcon on={starred} /></button>
         <button className={'icon' + (hidden ? ' on' : '')} title={hidden ? '表示に戻す（h）' : '非表示にする（h）'} onClick={() => store.setHidden(block.map((u) => u.id), !hidden)}><EyeIcon off={hidden} /></button>
         <button className={'icon' + (memoOpen ? ' on' : '')} title="メモ" onClick={() => setMemoOpen((o) => !o)}><PencilIcon /></button>
-        {first.index > 0 && <button className="icon" title="前のブロックとつなげる（分けるときは、つなぎ目に出る縦線をクリック）" onClick={() => store.setJoin(first.id, 'merge')}><JoinIcon /></button>}
+        {first.index > 0 && !hidden && <button className="icon" title="前のブロックとつなげる（分けるときは、つなぎ目に出る縦線をクリック）" onClick={() => store.setJoin(first.id, 'merge')}><JoinIcon /></button>}
         <button className={'icon' + (editing ? ' on' : '')} title="編集欄を開く（文の途中で分ける・元の文に戻す）" onClick={() => setEditing(editing ? null : first.id)}><EditTextIcon /></button>
       </div>
     </div>

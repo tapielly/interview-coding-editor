@@ -75,11 +75,16 @@ export function parseTranscript(src: string, format?: Format): RawUtterance[] {
 // 同じ話者の連続発話を1つに結合する（表示用）。
 // 戻り値は「元の index の配列」のグループ。
 // 手で「つなげる／分ける」を指定した発話（join）は、その指定に従う。
-export function groupConsecutive<T extends { speaker: string; join?: 'merge' | 'break' }>(items: T[]): T[][] {
+// 非表示の発話と表示中の発話は、同じブロックにしない。
+// 非表示を除いた並びを渡したときは、間に非表示が挟まっていた所を自動ではつなげず、手で「つなげる」とした所だけつなげる。
+export function groupConsecutive<T extends { speaker: string; join?: 'merge' | 'break'; hidden?: boolean; index?: number }>(items: T[]): T[][] {
   const groups: T[][] = []
   for (const it of items) {
     const last = groups[groups.length - 1]
-    if (last && it.join !== 'break' && (it.join === 'merge' || last[last.length - 1].speaker === it.speaker)) last.push(it)
+    const prev = last?.[last.length - 1]
+    const adjacent = !prev || prev.index === undefined || it.index === undefined || it.index === prev.index + 1
+    const joins = !!prev && !!prev.hidden === !!it.hidden && it.join !== 'break' && (it.join === 'merge' || (prev.speaker === it.speaker && adjacent))
+    if (joins) last.push(it)
     else groups.push([it])
   }
   return groups

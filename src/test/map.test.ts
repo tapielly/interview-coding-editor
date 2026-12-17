@@ -123,3 +123,21 @@ describe('グループの色と並べ替え', () => {
     expect(s.doc.settings.groups.slice(-3)).toEqual(['う', 'あ', 'い'])
   })
 })
+
+describe('非表示をまたぐブロックの結合', () => {
+  it('通常の表示では隣り合うブロックがつながり、全文では元どおり分かれる', () => {
+    const s = new Store()
+    const id = s.addInterview({ code: 'A', name: 'A', date: '', source_file: 'a.vtt' } as never, [
+      { start_time: '00:00:01', speaker: 'X', text: 'あ' },
+      { start_time: '00:00:05', speaker: 'Y', text: 'うん' },
+      { start_time: '00:00:09', speaker: 'X', text: 'い' },
+    ], {})
+    const us = s.doc.utterances.filter((u) => u.interview_id === id).sort((a, b) => a.index - b.index)
+    s.setHidden([us[1].id], true)
+    // 非表示にしただけでは、自動ではつながらない
+    expect(s.displayBlocks(id, false).map((b) => b.map((u) => u.text))).toEqual([['あ'], ['い']])
+    s.setJoin(us[2].id, 'merge')
+    expect(s.displayBlocks(id, false).map((b) => b.map((u) => u.text))).toEqual([['あ', 'い']])
+    expect(s.displayBlocks(id, true).map((b) => b.map((u) => u.text))).toEqual([['あ'], ['うん'], ['い']])
+  })
+})

@@ -671,8 +671,10 @@ export class Store {
 
   // ===== 表示用ヘルパ =====
   // 同じ話者の連続発話は常に1行に結合して表示する（元の分割と時刻は保持）
-  displayBlocks(interview_id: string): Utterance[][] {
-    const utts = this.doc.utterances.filter((u) => u.interview_id === interview_id).sort((a, b) => a.index - b.index)
+  // 「全文」「★」の表示では非表示の発話も並べる（非表示のものは別のブロックになる）。
+  // それ以外では非表示の発話を除き、見た目で隣り合うブロックどうしをつなげられる。
+  displayBlocks(interview_id: string, withHidden = this.ui.filter === 'full' || this.ui.filter === 'starred'): Utterance[][] {
+    const utts = this.doc.utterances.filter((u) => u.interview_id === interview_id && (withHidden || !u.hidden)).sort((a, b) => a.index - b.index)
     return groupConsecutive(utts)
   }
 }

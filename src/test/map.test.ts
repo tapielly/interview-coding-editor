@@ -70,3 +70,43 @@ describe('語り手の区分', () => {
     expect(importJson(exportJson(s.doc)).settings.categories).toEqual(['初参加', 'ベテラン'])
   })
 })
+
+describe('このツールの中だけの本文の編集', () => {
+  const setup = () => {
+    const s = new Store()
+    const id = s.addInterview({ code: 'A', name: 'A', date: '', source_file: 'a.vtt' } as never, [
+      { start_time: '00:00:01', speaker: 'X', text: 'あいうえお。かきくけこ。' },
+      { start_time: '00:00:05', speaker: 'X', text: 'さしすせそ' },
+      { start_time: '00:00:09', speaker: 'Y', text: 'たちつてと' },
+    ], {})
+    return { s, id, us: () => s.doc.utterances.filter((u) => u.interview_id === id).sort((a, b) => a.index - b.index) }
+  }
+  it('直した文は、元の文を覚えたまま、取り込み直しても保たれる', () => {
+    const { s, id, us } = setup()
+    s.updateUtteranceText(us()[1].id, 'さしすせそ（直した）')
+    expect(us()[1].source_text).toBe('さしすせそ')
+    s.resyncInterview(id, [
+      { start_time: '00:00:01', speaker: 'X', text: 'あいうえお。かきくけこ。' },
+      { start_time: '00:00:05', speaker: 'X', text: 'さしすせそ' },
+      { start_time: '00:00:09', speaker: 'Y', text: 'たちつてと' },
+    ])
+    expect(us()[1].text).toBe('さしすせそ（直した）')
+    s.revertUtteranceText(us()[1].id)
+    expect(us()[1].text).toBe('さしすせそ')
+    expect(us()[1].source_text).toBeUndefined()
+  })
+  it('ブロックをつなげる・分ける・文の途中で分ける', () => {
+    const { s, id, us } = setup()
+    expect(s.displayBlocks(id).map((b) => b.length)).toEqual([2, 1])
+    s.setJoin(us()[2].id, 'merge')
+    expect(s.displayBlocks(id).map((b) => b.length)).toEqual([3])
+    s.setJoin(us()[1].id, 'break')
+    expect(s.displayBlocks(id).map((b) => b.length)).toEqual([1, 2])
+    s.addTag(us()[0].id, s.addCode({ label: 'c', group: 'g' }), [6, 11])
+    s.splitUtterance(us()[0].id, 6)
+    expect(us().map((u) => u.text)).toEqual(['あいうえお。', 'かきくけこ。', 'さしすせそ', 'たちつてと'])
+    expect(s.doc.tags[0].utterance_id).toBe(us()[1].id)
+    expect(s.doc.tags[0].span).toEqual([0, 5])
+    expect(importJson(exportJson(s.doc)).utterances.find((u) => u.piece)?.join).toBe('break')
+  })
+})

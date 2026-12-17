@@ -297,3 +297,18 @@ table.matrix select { padding: 1px 2px; }
 .cat-line .cat-badge { margin-right: 5px; }
 .matrix th.cat-col { text-align: center; border-bottom: 2px solid currentColor; font-size: 12px; }
 .matrix td.cat-sum { white-space: nowrap; }
+
+/* このツールの中で直した文・ブロックのつなぎ目 */
+.utt-text.edited { text-decoration: underline dotted var(--muted); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.inline-speaker { font-size: .82em; color: var(--muted); margin: 0 6px 0 2px; user-select: none; font-weight: 600; }
+.split-mark { display: inline-block; width: 9px; height: 1.05em; margin: 0 1px; padding: 0; border: 0; background: none; vertical-align: -0.15em; cursor: col-resize; position: relative; user-select: none; opacity: 0; }
+.split-mark::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; border-left: 2px dotted var(--muted); }
+.utt:hover .split-mark, .utt.current .split-mark { opacity: .55; }
+.split-mark:hover { opacity: 1 !important; }
+.split-mark:hover::after { border-left: 2px solid var(--accent); }
+.text-editor .source-text { display: block; margin-top: 4px; }
+/* コードをグループへドラッグ */
+.code-item[draggable="true"] { user-select: none; }
+.group-zone { border-radius: 8px; outline: 2px solid transparent; outline-offset: -2px; }
+body.dragging-code .group-zone { outline-color: var(--line); padding-bottom: 6px; }
+.group-zone.drop-over { outline-color: var(--accent) !important; background: var(--soft); }

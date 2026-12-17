@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { store, useStore } from '../store'
 import { Code, Memo, Tag, Utterance } from '../types'
 import { TagChip } from './TagChip'
@@ -282,14 +282,18 @@ function UtteranceBlock({
       </div>
       <div className="utt-body">
         <div className="utt-textwrap">
-          {block.map((u) =>
+          {block.map((u, k) =>
             editing === u.id ? (
               <TextEditor key={u.id} utterance={u} onDone={() => setEditing(null)} />
             ) : (
-              <span key={u.id} className="utt-text" data-utt-text={u.id} title="ダブルクリックで本文を編集" onDoubleClick={(e) => { e.stopPropagation(); pending.set(null); setEditing(u.id) }}>
+              <Fragment key={u.id}>
+              {k > 0 && !reading && <button className="split-mark" tabIndex={-1} title="ここでブロックを分ける" onClick={(e) => { e.stopPropagation(); store.setJoin(u.id, 'break') }} />}
+              {k > 0 && u.speaker !== block[k - 1].speaker && <b className="inline-speaker">{u.speaker}</b>}
+              <span className={'utt-text' + (u.source_text !== undefined && !reading ? ' edited' : '')} data-utt-text={u.id} title={u.source_text !== undefined ? 'このツールの中で直した文です（元のファイルはそのまま）。元の文：' + u.source_text : 'ダブルクリックで本文を編集'} onDoubleClick={(e) => { e.stopPropagation(); pending.set(null); setEditing(u.id) }}>
                 <HighlightedText text={u.text} tags={reading ? [] : (tagsByUtt.get(u.id) ?? []).filter((t) => t.span && t.status !== 'rejected')} codeMap={codeMap} q={highlight} />
                 {' '}
               </span>
+              </Fragment>
             ),
           )}
         </div>
@@ -308,18 +312,29 @@ function UtteranceBlock({
         <button className={'icon' + (starred ? ' star-on' : '')} title="面白い（s）" onClick={() => store.toggleStar(first.id)}><StarIcon on={starred} /></button>
         <button className={'icon' + (hidden ? ' on' : '')} title={hidden ? '表示に戻す（h）' : '非表示にする（h）'} onClick={() => store.setHidden(block.map((u) => u.id), !hidden)}><EyeIcon off={hidden} /></button>
         <button className={'icon' + (memoOpen ? ' on' : '')} title="メモ" onClick={() => setMemoOpen((o) => !o)}><PencilIcon /></button>
+        {first.index > 0 && <button className="icon" title="前のブロックとつなげる（分けるときは、つなぎ目に出る縦線をクリック）" onClick={() => store.setJoin(first.id, 'merge')}><JoinIcon /></button>}
         <button className={'icon' + (editing ? ' on' : '')} title="本文を編集（ダブルクリックでも可）" onClick={() => setEditing(editing ? null : first.id)}><EditTextIcon /></button>
       </div>
     </div>
   )
 }
 
-// 本文のインライン編集
+function JoinIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 13h10M8 10V3M5 5.5 8 2.5l3 3" /></svg>
+}
+
+// 本文のインライン編集（このツールの中だけの編集。元のファイルは変えない）
 function TextEditor({ utterance, onDone }: { utterance: Utterance; onDone: () => void }) {
   const [text, setText] = useState(utterance.text)
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
   const save = () => { store.updateUtteranceText(utterance.id, text); onDone() }
+  const split = () => {
+    const at = ref.current?.selectionStart ?? 0
+    if (at <= 0 || at >= text.length) { alert('分けたい位置にカーソルを置いてから押してください。'); return }
+    store.batch(() => { store.updateUtteranceText(utterance.id, text); store.splitUtterance(utterance.id, at) })
+    onDone()
+  }
   return (
     <span className="text-editor" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <textarea
@@ -335,8 +350,11 @@ function TextEditor({ utterance, onDone }: { utterance: Utterance; onDone: () =>
       <span className="row">
         <button className="small primary" onClick={save}>保存（⌘Enter）</button>
         <button className="small" onClick={onDone}>キャンセル（Esc）</button>
-        <span className="help">タグの範囲は編集に合わせてずれます</span>
+        <button className="small" onClick={split} title="カーソルの位置から後ろを、別のブロックにします">カーソルの位置で分ける</button>
+        {utterance.source_text !== undefined && <button className="small" onClick={() => { store.revertUtteranceText(utterance.id); onDone() }}>元の文に戻す</button>}
+        <span className="help">ここでの編集はこのツールの中だけで、元の書き起こしファイルは変わりません。タグの範囲は編集に合わせてずれます</span>
       </span>
+      {utterance.source_text !== undefined && <span className="help source-text">元の文：{utterance.source_text}</span>}
     </span>
   )
 }

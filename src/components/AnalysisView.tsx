@@ -3,6 +3,7 @@ import { store, useStore } from '../store'
 import { groupsOf } from '../types'
 import { countByCode } from '../lib/analysis'
 import { indexExtracts, themeTree } from '../lib/themes'
+import { codeDrag, groupDrop } from '../lib/dragcode'
 import { CodeDetail, GroupHead, MergeBox } from './CodebookView'
 import { NewTheme, ThemeDetail } from './ThemesView'
 import { ThemeMap } from './ThemeMap'
@@ -50,12 +51,12 @@ export function AnalysisView() {
         {groupsOf(doc).map((g) => {
           const items = sorted.filter((c) => c.group === g)
           return (
-            <div key={g}>
+            <div key={g} className="group-zone" {...groupDrop(g)}>
               <GroupHead name={g} count={items.length} />
               {items.map((c) => {
                 const n = counts.get(c.id)
                 return (
-                  <div key={c.id} className={'code-item' + (c.parent_id ? ' child' : '') + (!ui.map_open && code?.id === c.id ? ' selected' : '')} onClick={() => store.setUi({ view: 'codebook', selected_code_id: c.id, map_open: false })}>
+                  <div key={c.id} {...codeDrag(c.id)} title="ドラッグすると、別のグループへ移せます" className={'code-item' + (c.parent_id ? ' child' : '') + (!ui.map_open && code?.id === c.id ? ' selected' : '')} onClick={() => store.setUi({ view: 'codebook', selected_code_id: c.id, map_open: false })}>
                     <input type="checkbox" checked={picked.has(c.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const s = new Set(picked); e.target.checked ? s.add(c.id) : s.delete(c.id); setPicked(s) }} title="チェックしたコードを束ねて、テーマ候補を作る" />
                     <span className="swatch" style={{ background: c.color }} />
                     <span className="label">{c.label}</span>

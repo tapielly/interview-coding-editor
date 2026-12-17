@@ -29,6 +29,10 @@ export interface Utterance {
   text: string
   starred: boolean
   hidden: boolean // 相槌などを非表示にする（削除はしない）
+  // ここから下は、このツールの中だけの編集。取り込み元の書き起こしファイルは書き換えない
+  source_text?: string // 本文を直したときの、元ファイルの文（直していなければ無い）
+  join?: 'merge' | 'break' // 表示のブロック：前の発話とつなげる／ここで分ける（無ければ、同じ話者が続くあいだ1つ）
+  piece?: boolean // 発話を途中で分けたときの、後ろ側
 }
 
 // コードのグループは自由な文字列。並びと色は Settings.groups / group_colors が持つ

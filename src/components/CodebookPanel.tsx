@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { codeDrag, groupDrop } from '../lib/dragcode'
 import { store, useStore } from '../store'
 import { Code, groupsOf } from '../types'
 import { countByCode, uniqueExtracts } from '../lib/analysis'
@@ -91,10 +92,11 @@ export function CodebookPanel() {
         {doc.codes.length === 0 && <div className="empty">コードはまだありません。本文の気になる部分をドラッグで選ぶと、名前を付けて作れます。</div>}
         {groups.map((g) => {
           const items = parents.filter((c) => c.group === g && (matches(c) || childrenOf(c.id).some(matches)))
-          if (items.length === 0) return null
+          // 中身のないグループも、ドラッグの落とし先として出しておく（絞り込み中は隠す）
+          if (items.length === 0 && f) return null
           return (
-            <div key={g}>
-              <div className="code-group">{g}</div>
+            <div key={g} className="group-zone" {...groupDrop(g)}>
+              <div className="code-group">{g}{items.length === 0 && <span className="help">（空）</span>}</div>
               {items.map((c) => (
                 <div key={c.id}>
                   <CodeRow code={c} />
@@ -114,10 +116,10 @@ export function CodebookPanel() {
     return (
       <div
         className={'code-item' + (child ? ' child' : '') + (ui.selected_code_id === code.id ? ' selected' : '')}
-        onMouseDown={(e) => e.preventDefault()}
+        {...codeDrag(code.id)}
         onClick={() => tagCurrentUtterance(code.id)}
         onContextMenu={(e) => { e.preventDefault(); store.setUi({ selected_code_id: code.id, view: 'codebook', map_open: false }) }}
-        title={`${code.label}\n${code.description}\n左クリック：タグ付け／右クリック：コードの詳細`}
+        title={`${code.label}\n${code.description}\n左クリック：タグ付け／右クリック：コードの詳細／ドラッグ：別のグループへ移す`}
       >
         <span className="swatch" style={{ background: code.color }} />
         <kbd

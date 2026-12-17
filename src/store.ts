@@ -237,7 +237,7 @@ export class Store {
       const pool = new Map<string, Utterance[]>()
       for (const u of old) { const k = key(u.start_time, u.speaker_raw); pool.set(k, [...(pool.get(k) ?? []), u]) }
       const byText = new Map<string, Utterance[]>()
-      for (const u of old) byText.set(u.text, [...(byText.get(u.text) ?? []), u])
+      for (const u of old) { const t = u.source_text ?? u.text; byText.set(t, [...(byText.get(t) ?? []), u]) }
       const used = new Set<string>()
       let tags = d.tags
       const take = (list?: Utterance[]) => list?.find((u) => !used.has(u.id))
@@ -245,6 +245,14 @@ export class Store {
         const hit = take(pool.get(key(r.start_time, r.speaker))) ?? take(byText.get(r.text))
         if (hit) {
           used.add(hit.id)
+          const m0 = d.settings.speaker_map[r.speaker]
+          const who = { start_time: r.start_time, speaker_raw: r.speaker, speaker: m0?.name ?? r.speaker, role: m0?.role ?? (isInterviewerName(r.speaker, d.settings.interviewer_pattern) ? '聞き手' as const : '語り手' as const) }
+          // このツールの中で直した本文は、そのまま保つ（元の文だけ新しいものに差し替える）
+          if (hit.source_text !== undefined) {
+            if (hit.source_text !== r.text) stat.changed += 1
+            const { source_text: _old, ...rest } = hit
+            return { ...rest, ...who, ...(r.text === hit.text ? {} : { source_text: r.text }) }
+          }
           if (hit.text !== r.text) {
             stat.changed += 1
             tags = tags.map((t) => (t.utterance_id === hit.id && t.span ? { ...t, span: adjustSpan(t.span, hit.text, r.text) } : t))
@@ -259,7 +267,7 @@ export class Store {
       const tagged = new Set(tags.map((t) => t.utterance_id))
       const memoed = new Set(d.memos.filter((m) => m.target === 'utterance').map((m) => m.target_id))
       const gone = old.filter((u) => !used.has(u.id))
-      const keep = gone.filter((u) => tagged.has(u.id) || memoed.has(u.id) || u.starred)
+      const keep = gone.filter((u) => tagged.has(u.id) || memoed.has(u.id) || u.starred || u.piece)
       stat.kept = keep.length
       stat.removed = gone.length - keep.length
       // 残す発話は、時刻の順で元の位置の近くに差し込む
@@ -330,16 +338,63 @@ export class Store {
     const set = new Set(utterance_ids)
     this.apply((d) => ({ ...d, utterances: d.utterances.map((u) => (set.has(u.id) && u.hidden !== hidden ? { ...u, hidden } : u)) }))
   }
-  // 本文を手で直す。既存タグの span は変更に追従させる
+  // 本文を手で直す（このツールの中だけ。元のファイルは変えない）。既存タグの span は変更に追従させる
   updateUtteranceText(utterance_id: string, text: string) {
     this.apply((d) => {
       const u = d.utterances.find((x) => x.id === utterance_id)
       if (!u || u.text === text) return d
+      const source = u.source_text ?? u.text
+      const { source_text: _s, ...rest } = u
+      const next: Utterance = text === source ? { ...rest, text } : { ...rest, text, source_text: source }
       return {
         ...d,
-        utterances: d.utterances.map((x) => (x.id === utterance_id ? { ...x, text } : x)),
+        utterances: d.utterances.map((x) => (x.id === utterance_id ? next : x)),
         tags: d.tags.map((t) => (t.utterance_id === utterance_id && t.span ? { ...t, span: adjustSpan(t.span, u.text, text) } : t)),
       }
+    })
+  }
+  // 直した本文を、元のファイルの文に戻す
+  revertUtteranceText(utterance_id: string) {
+    const u = this.doc.utterances.find((x) => x.id === utterance_id)
+    if (u?.source_text !== undefined) this.updateUtteranceText(utterance_id, u.source_text)
+  }
+  // 表示のブロック：前の発話とつなげる（merge）／この発話から分ける（break）
+  setJoin(utterance_id: string, join: 'merge' | 'break') {
+    this.apply((d) => ({ ...d, utterances: d.utterances.map((u) => (u.id === utterance_id ? { ...u, join } : u)) }))
+  }
+  // 1つの発話を、文の途中で2つに分ける。後ろ側は新しい発話になり、別のブロックとして表示する
+  splitUtterance(utterance_id: string, at: number) {
+    this.apply((d) => {
+      const u = d.utterances.find((x) => x.id === utterance_id)
+      if (!u) return d
+      const head = u.text.slice(0, at).trimEnd(), tail = u.text.slice(at).trimStart()
+      if (!head || !tail) return d
+      const tailAt = u.text.length - tail.length
+      const nu: Utterance = { ...u, id: newId('u'), text: tail, starred: false, join: 'break', piece: true }
+      delete nu.source_text
+      const first: Utterance = { ...u, text: head, source_text: u.source_text ?? u.text }
+      const list = d.utterances.filter((x) => x.interview_id === u.interview_id).sort((a, b) => a.index - b.index)
+      const i = list.findIndex((x) => x.id === u.id)
+      // 次の発話が自動でつながっていたなら、そのまま後ろ側につながる
+      const ordered = [...list.slice(0, i), first, nu, ...list.slice(i + 1)].map((x, k) => ({ ...x, index: k }))
+      const tags = d.tags.map((t) => {
+        if (t.utterance_id !== u.id || !t.span) return t
+        if (t.span[0] >= tailAt) return { ...t, utterance_id: nu.id, span: [t.span[0] - tailAt, t.span[1] - tailAt] as [number, number] }
+        return { ...t, span: [t.span[0], Math.min(t.span[1], head.length)] as [number, number] }
+      })
+      return { ...d, utterances: [...d.utterances.filter((x) => x.interview_id !== u.interview_id), ...ordered], tags }
+    })
+  }
+  // コードを別のグループへ移す（子のコードも一緒に。色は移った先のグループの色になる）
+  moveCodeToGroup(code_id: string, group: string) {
+    this.apply((d) => {
+      const c = d.codes.find((x) => x.id === code_id)
+      if (!c || c.group === group) return d
+      const color = groupColor(d, group)
+      const ids = new Set([code_id, ...d.codes.filter((x) => x.parent_id === code_id).map((x) => x.id)])
+      const parentLeaves = c.parent_id && d.codes.find((x) => x.id === c.parent_id)?.group !== group
+      const codes = d.codes.map((x) => (ids.has(x.id) ? { ...x, group, color, ...(x.id === code_id && parentLeaves ? { parent_id: null } : {}) } : x))
+      return withLog({ ...d, codes }, 'code:' + code_id, 'group', `コード「${c.label}」のグループ「${c.group}」 → 「${group}」`)
     })
   }
 

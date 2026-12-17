@@ -22,12 +22,14 @@ export function CodePicker() {
 
   const f = q.trim().toLowerCase()
   const matches = useMemo(() => {
-    const sorted = [...doc.codes].sort((a, b) => a.order - b.order)
+    // グループの並び順 → その中での並び順（右のコード一覧と同じ順）
+    const gi = new Map(groupsOf(doc).map((g, i) => [g, i]))
+    const sorted = [...doc.codes].sort((a, b) => (gi.get(a.group) ?? 999) - (gi.get(b.group) ?? 999) || a.order - b.order)
     if (!f) return sorted
     // 名前がぴったり同じもの → 前から一致 → 途中に含む、の順
     const rank = (label: string) => { const l = label.trim().toLowerCase(); return l === f ? 0 : l.startsWith(f) ? 1 : l.includes(f) ? 2 : 9 }
     return sorted.map((c) => ({ c, r: Math.min(rank(c.label), c.short_id && c.short_id.toLowerCase() === f ? 1 : 9) })).filter((x) => x.r < 9).sort((a, b) => a.r - b.r).map((x) => x.c)
-  }, [doc.codes, f])
+  }, [doc.codes, doc.settings.groups, f])
   const manyGroups = new Set(doc.codes.map((c) => c.group)).size > 1
   // この範囲にもう付いているコード
   const applied = useMemo(() => {

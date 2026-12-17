@@ -15,7 +15,9 @@ describe('JSON の往復', () => {
     const json = exportJsonSafe(d)
     expect(json).not.toContain('secret')
     const back = importJson(json)
-    expect(back).toEqual({ ...d, settings: { ...d.settings, api_key: '' } })
+    // グループの色は読み込み時に固定される。それ以外は同じ
+    expect(back).toEqual({ ...d, settings: { ...d.settings, api_key: '', group_colors: back.settings.group_colors } })
+    expect(importJson(exportJsonSafe(back))).toEqual(back)
   })
   it('引用集 Markdown に span が太字で出る', () => {
     const d = makeDoc()

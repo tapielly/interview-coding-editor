@@ -1,5 +1,5 @@
 // ===== JSON の書き出し／読み込み（仕様書 §2.5） =====
-import { DEFAULT_SETTINGS, Doc, emptyDoc } from '../types'
+import { DEFAULT_SETTINGS, Doc, emptyDoc, pinGroupColors } from '../types'
 
 export const JSON_VERSION = 1
 
@@ -33,6 +33,7 @@ export function importJson(src: string): Doc {
   }
   if (!Array.isArray(doc.settings.groups) || doc.settings.groups.length === 0) doc.settings.groups = [...DEFAULT_SETTINGS.groups]
   if (!doc.settings.group_colors) doc.settings.group_colors = {}
+  doc.settings = pinGroupColors(doc).settings
   // API キーはバックアップに含めない方が安全なので読み込み時も持ち越さない
   doc.settings.api_key = ''
   for (const u of doc.utterances) {

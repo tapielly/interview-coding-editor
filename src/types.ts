@@ -38,7 +38,7 @@ export interface Utterance {
 // コードのグループは自由な文字列。並びと色は Settings.groups / group_colors が持つ
 export type CodeGroup = string
 export const DEFAULT_GROUP = '未分類'
-export const GROUP_PALETTE = ['#2f80ed', '#27ae60', '#eb5757', '#f2994a', '#9b51e0', '#219653', '#00a3a3', '#b8860b', '#c2185b', '#828282']
+export const GROUP_PALETTE = ['#2f80ed', '#27ae60', '#eb5757', '#f2994a', '#9b51e0', '#00a3a3', '#d4a017', '#e056a0', '#6c7ae0', '#a3b82c', '#56b4e9', '#c46a3a', '#8d6e63', '#b565d9', '#4fb39a', '#d98880', '#7f8c9a', '#5d6d9e']
 
 export interface Code {
   id: string
@@ -243,6 +243,21 @@ export function groupsOf(doc: Pick<Doc, 'codes' | 'settings'>): string[] {
   for (const c of doc.codes) if (!out.includes(c.group)) out.push(c.group)
   if (out.length === 0) out.push(DEFAULT_GROUP)
   return out
+}
+// グループの色を決めて覚えておく（並べ替えても色が変わらないように）。
+// まだ色が決まっていないグループには、中のコードの色、なければまだ使っていない色を割り当てる。
+export function pinGroupColors<T extends Pick<Doc, 'codes' | 'settings'>>(doc: T): T {
+  const colors: Record<string, string> = { ...(doc.settings.group_colors ?? {}) }
+  const names = groupsOf(doc)
+  let changed = false
+  for (const g of names) {
+    if (colors[g]) continue
+    const used = new Set(Object.values(colors).map((c) => c.toLowerCase()))
+    const own = doc.codes.find((c) => c.group === g && c.color)?.color
+    colors[g] = own && !used.has(own.toLowerCase()) ? own : GROUP_PALETTE.find((c) => !used.has(c)) ?? GROUP_PALETTE[names.indexOf(g) % GROUP_PALETTE.length]
+    changed = true
+  }
+  return changed ? { ...doc, settings: { ...doc.settings, group_colors: colors } } : doc
 }
 export function groupColor(doc: Pick<Doc, 'codes' | 'settings'>, group: string): string {
   const set = doc.settings.group_colors?.[group]

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { store, useStore } from '../store'
 import { Code, Memo, Tag, Utterance } from '../types'
 import { TagChip } from './TagChip'
@@ -100,11 +100,19 @@ export function TranscriptView() {
   }, [blocks, ui.filter, q, tagsByUtt])
 
   // 現在の発話をスクロールして見えるように
+  const firstRun = useRef(true)
   useEffect(() => {
+    // 画面に戻ってきた直後は、覚えていた位置を優先する
+    if (firstRun.current) { firstRun.current = false; if (scrollMemo.has(ui.current_interview_id ?? '')) return }
     if (!ui.current_utterance_id) return
     const el = listRef.current?.querySelector(`[data-utt="${ui.current_utterance_id}"]`)
     el?.scrollIntoView({ block: 'nearest' })
   }, [ui.current_utterance_id])
+  // 別のタブから戻ったとき・インタビューを切り替えたときに、前に見ていた位置へ戻す
+  useLayoutEffect(() => {
+    const box = listRef.current
+    if (box) box.scrollTop = scrollMemo.get(ui.current_interview_id ?? '') ?? 0
+  }, [ui.current_interview_id])
 
   // 検索ボックスへフォーカス（/ キー）
   useEffect(() => {
@@ -186,7 +194,7 @@ export function TranscriptView() {
           })}
         </div>
       )}
-      <div className="transcript" ref={listRef} onMouseDown={() => pending.set(null)} onMouseUp={onMouseUp}>
+      <div className="transcript" ref={listRef} onScroll={(e) => scrollMemo.set(ui.current_interview_id ?? '', e.currentTarget.scrollTop)} onMouseDown={() => pending.set(null)} onMouseUp={onMouseUp}>
         {visible.map((b) => (
           <UtteranceBlock
             key={b[0].id}
@@ -266,6 +274,7 @@ function UtteranceBlock({
   const first = block[0]
   const [memoOpen, setMemoOpen] = useState(false)
   const [editing, setEditing] = useState<string | null>(null) // 編集中の発話 id
+  const [redraw, setRedraw] = useState(0) // 打ちかけの編集を捨てて描き直す
   const tags = reading ? [] : block.flatMap((u) => tagsByUtt.get(u.id) ?? [])
   if (reading) memos = []
   const starred = block.some((u) => u.starred)
@@ -286,10 +295,41 @@ function UtteranceBlock({
             editing === u.id ? (
               <TextEditor key={u.id} utterance={u} onDone={() => setEditing(null)} />
             ) : (
-              <Fragment key={u.id}>
+              <Fragment key={u.id + ':' + redraw}>
               {k > 0 && !reading && <button className="split-mark" tabIndex={-1} title="ここでブロックを分ける" onClick={(e) => { e.stopPropagation(); store.setJoin(u.id, 'break') }} />}
               {k > 0 && u.speaker !== block[k - 1].speaker && <b className="inline-speaker">{u.speaker}</b>}
-              <span className={'utt-text' + (u.source_text !== undefined && !reading ? ' edited' : '')} data-utt-text={u.id} title={u.source_text !== undefined ? 'このツールの中で直した文です（元のファイルはそのまま）。元の文：' + u.source_text : 'ダブルクリックで本文を編集'} onDoubleClick={(e) => { e.stopPropagation(); pending.set(null); setEditing(u.id) }}>
+              <span
+                key={u.text}
+                className="utt-text"
+                data-utt-text={u.id}
+                title={u.source_text !== undefined ? 'このツールの中で直した文です（元のファイルはそのまま）。元の文：' + u.source_text : undefined}
+                onClick={(e) => {
+                  // 本文をクリックすると、その場で打って直せる（ドラッグで選んだときはコード付けなので、編集にしない）
+                  const el = e.currentTarget, sel = window.getSelection()
+                  if (reading || el.isContentEditable || (sel && !sel.isCollapsed)) return
+                  el.contentEditable = 'plaintext-only'
+                  if (!el.isContentEditable) el.contentEditable = 'true'
+                  el.spellcheck = false
+                  el.focus({ preventScroll: true })
+                  const r = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+                  if (r && sel && el.contains(r.startContainer)) { sel.removeAllRanges(); sel.addRange(r) }
+                }}
+                onPaste={(e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s*\n\s*/g, ' ')) }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+                  if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.dataset.cancel = '1'; e.currentTarget.blur() }
+                }}
+                onBlur={(e) => {
+                  // そのまま打って直した文を保存する（Esc のときは元に戻す）
+                  const el = e.currentTarget
+                  if (!el.isContentEditable) return
+                  el.removeAttribute('contenteditable')
+                  const next = (el.textContent ?? '').replace(/\s+$/, '')
+                  if (el.dataset.cancel || !next) { delete el.dataset.cancel; if ((el.textContent ?? '').trimEnd() !== u.text.trimEnd()) setRedraw((n) => n + 1); return }
+                  if (next !== u.text.replace(/\s+$/, '')) store.updateUtteranceText(u.id, next)
+                }}
+              >
                 <HighlightedText text={u.text} tags={reading ? [] : (tagsByUtt.get(u.id) ?? []).filter((t) => t.span && t.status !== 'rejected')} codeMap={codeMap} q={highlight} />
                 {' '}
               </span>
@@ -313,7 +353,7 @@ function UtteranceBlock({
         <button className={'icon' + (hidden ? ' on' : '')} title={hidden ? '表示に戻す（h）' : '非表示にする（h）'} onClick={() => store.setHidden(block.map((u) => u.id), !hidden)}><EyeIcon off={hidden} /></button>
         <button className={'icon' + (memoOpen ? ' on' : '')} title="メモ" onClick={() => setMemoOpen((o) => !o)}><PencilIcon /></button>
         {first.index > 0 && <button className="icon" title="前のブロックとつなげる（分けるときは、つなぎ目に出る縦線をクリック）" onClick={() => store.setJoin(first.id, 'merge')}><JoinIcon /></button>}
-        <button className={'icon' + (editing ? ' on' : '')} title="本文を編集（ダブルクリックでも可）" onClick={() => setEditing(editing ? null : first.id)}><EditTextIcon /></button>
+        <button className={'icon' + (editing ? ' on' : '')} title="編集欄を開く（文の途中で分ける・元の文に戻す）" onClick={() => setEditing(editing ? null : first.id)}><EditTextIcon /></button>
       </div>
     </div>
   )
@@ -450,6 +490,9 @@ function HighlightedText({ text, tags, codeMap, q }: { text: string; tags: Tag[]
 // キー操作・コードのクリックからのタグ付け。
 // 選択範囲があればその部分だけに付ける。選択が複数の発話にまたがるときは、1つの抜粋としてまとめて付ける。
 // 選択がなければ、今の行（同じ話者の一続き）全体に付ける／外す。
+// インタビューごとの、書き起こしのスクロール位置
+const scrollMemo = new Map<string, number>()
+
 export function tagCurrentUtterance(code_id: string, opts: { keep?: boolean; fromPicker?: boolean } = {}) {
   const ui = store.ui
   const texts = new Map(store.doc.utterances.map((u) => [u.id, u.text]))

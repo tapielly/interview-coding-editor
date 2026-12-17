@@ -299,7 +299,9 @@ table.matrix select { padding: 1px 2px; }
 .matrix td.cat-sum { white-space: nowrap; }
 
 /* このツールの中で直した文・ブロックのつなぎ目 */
-.utt-text.edited { text-decoration: underline dotted var(--muted); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.utt-text[contenteditable] { outline: none; }
+.code-group[draggable="true"] { cursor: grab; }
+.code-group .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 .inline-speaker { font-size: .82em; color: var(--muted); margin: 0 6px 0 2px; user-select: none; font-weight: 600; }
 .split-mark { display: inline-block; width: 9px; height: 1.05em; margin: 0 1px; padding: 0; border: 0; background: none; vertical-align: -0.15em; cursor: col-resize; position: relative; user-select: none; opacity: 0; }
 .split-mark::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; border-left: 2px dotted var(--muted); }

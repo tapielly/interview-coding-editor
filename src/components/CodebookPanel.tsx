@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { codeDrag, groupDrop } from '../lib/dragcode'
+import { codeDrag, groupDrag, groupDrop } from '../lib/dragcode'
 import { store, useStore } from '../store'
-import { Code, groupsOf } from '../types'
+import { Code, groupsOf, groupColor } from '../types'
 import { countByCode, uniqueExtracts } from '../lib/analysis'
 import { tagCurrentUtterance } from './TranscriptView'
 import { pending } from '../lib/display'
@@ -96,7 +96,7 @@ export function CodebookPanel() {
           if (items.length === 0 && f) return null
           return (
             <div key={g} className="group-zone" {...groupDrop(g)}>
-              <div className="code-group">{g}{items.length === 0 && <span className="help">（空）</span>}</div>
+              <div className="code-group" {...groupDrag(g)} title="ドラッグでグループごと並べ替え"><span className="swatch" style={{ background: groupColor(doc, g) }} />{g}{items.length === 0 && <span className="help">（空）</span>}</div>
               {items.map((c) => (
                 <div key={c.id}>
                   <CodeRow code={c} />

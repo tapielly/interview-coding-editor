@@ -4,7 +4,7 @@ import { CodingDb, TableName, loadDoc, saveTables } from './db'
 import { buildInitialCodebook } from './lib/codebook'
 import {
   ClaimCell, ClaimMark, Code, DEFAULT_GROUP, Doc, ExtractRole, Interview, JournalEntry, Memo, MemoKind, MemoTarget, Settings, Tag, Theme, ThemeExtract, Utterance,
-  emptyDoc, MapState, normalizeMap, categoriesOf, groupColor, isInterviewerName, newId, nowIso,
+  emptyDoc, MapState, normalizeMap, categoriesOf, groupColor, groupsOf, pinGroupColors, isInterviewerName, newId, nowIso,
 } from './types'
 import { RawUtterance, groupConsecutive } from './lib/parse'
 import { adjustSpan } from './lib/spans'
@@ -403,6 +403,7 @@ export class Store {
     const id = newId('code')
     this.apply((d) => {
       const group = partial.group ?? (d.settings.groups[0] ?? DEFAULT_GROUP)
+      d = pinGroupColors(d.settings.groups.includes(group) ? d : { ...d, settings: { ...d.settings, groups: [...d.settings.groups, group] } })
       const code: Code = {
         id,
         short_id: partial.short_id ?? '',
@@ -415,7 +416,7 @@ export class Store {
         label: partial.label,
       }
       const groups = d.settings.groups.includes(group) ? d.settings.groups : [...d.settings.groups, group]
-      return withLog({ ...d, codes: [...d.codes, code], settings: { ...d.settings, groups } }, 'code:' + id, 'create', `コード作成「${partial.label}」`)
+      return withLog(pinGroupColors({ ...d, codes: [...d.codes, code], settings: { ...d.settings, groups } }), 'code:' + id, 'create', `コード作成「${partial.label}」`)
     })
     return id
   }
@@ -455,7 +456,7 @@ export class Store {
   addGroup(name: string) {
     const n = name.trim()
     if (!n || this.doc.settings.groups.includes(n)) return
-    this.apply((d) => ({ ...d, settings: { ...d.settings, groups: [...d.settings.groups, n] } }))
+    this.apply((d) => pinGroupColors({ ...pinGroupColors(d), settings: { ...pinGroupColors(d).settings, groups: [...d.settings.groups, n] } }))
   }
   renameGroup(from: string, to: string) {
     const n = to.trim()
@@ -481,7 +482,20 @@ export class Store {
       const i = g.indexOf(name), j = i + dir
       if (i < 0 || j < 0 || j >= g.length) return d
       ;[g[i], g[j]] = [g[j], g[i]]
-      return { ...d, settings: { ...d.settings, groups: g } }
+      const p = pinGroupColors(d) // 並べ替える前に色を固定する
+      return { ...p, settings: { ...p.settings, groups: g } }
+    })
+  }
+  // グループを、別のグループの位置へ動かす（ドラッグでの並べ替え）
+  moveGroupTo(name: string, target: string) {
+    this.apply((d) => {
+      const p = pinGroupColors(d)
+      const g = [...groupsOf(p)]
+      const i = g.indexOf(name), j = g.indexOf(target)
+      if (i < 0 || j < 0 || i === j) return d
+      g.splice(i, 1)
+      g.splice(j, 0, name)
+      return { ...p, settings: { ...p.settings, groups: g } }
     })
   }
   // グループの色を変え、そのグループのコードも同じ色にする

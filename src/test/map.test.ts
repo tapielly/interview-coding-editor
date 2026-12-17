@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Store } from '../store'
 import { buildMap, wrap } from '../lib/map'
+import { groupColor } from '../types'
 import { exportJson, importJson } from '../lib/json'
 
 describe('テーママップ', () => {
@@ -108,5 +109,17 @@ describe('このツールの中だけの本文の編集', () => {
     expect(s.doc.tags[0].utterance_id).toBe(us()[1].id)
     expect(s.doc.tags[0].span).toEqual([0, 5])
     expect(importJson(exportJson(s.doc)).utterances.find((u) => u.piece)?.join).toBe('break')
+  })
+})
+
+describe('グループの色と並べ替え', () => {
+  it('並べ替えても色は変わらず、新しいグループには使っていない色が付く', () => {
+    const s = new Store()
+    s.addGroup('あ'); s.addGroup('い'); s.addGroup('う')
+    const before = Object.fromEntries(['あ', 'い', 'う'].map((g) => [g, groupColor(s.doc, g)]))
+    expect(new Set(Object.values(before)).size).toBe(3)
+    s.moveGroup('う', -1); s.moveGroupTo('あ', 'う')
+    expect(Object.fromEntries(['あ', 'い', 'う'].map((g) => [g, groupColor(s.doc, g)]))).toEqual(before)
+    expect(s.doc.settings.groups.slice(-3)).toEqual(['う', 'あ', 'い'])
   })
 })

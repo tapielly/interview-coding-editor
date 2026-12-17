@@ -4,12 +4,13 @@ import { Code, groupColor, groupsOf } from '../types'
 import { extractText, similarCodes, uniqueExtracts } from '../lib/analysis'
 import { CategoryBadge } from './TagChip'
 import { byCategory } from '../types'
+import { groupDrag } from '../lib/dragcode'
 
 // グループの見出し：名前の変更・色・並べ替え・削除
 export function GroupHead({ name, count }: { name: string; count: number }) {
   const { doc } = useStore()
   return (
-    <div className="code-group group-head">
+    <div className="code-group group-head" {...groupDrag(name)} title="ドラッグでグループごと並べ替え">
       <input type="color" value={groupColor(doc, name)} onChange={(e) => store.setGroupColor(name, e.target.value)} title="グループの色（中のコードも同じ色になります）" />
       <span className="name" onDoubleClick={() => { const n = prompt('グループの名前', name); if (n?.trim()) store.renameGroup(name, n) }} title="ダブルクリックで名前を変更">{name}</span>
       <span className="help">{count}</span>

@@ -34,7 +34,7 @@ export function useDisplay() { return useSyncExternalStore(display.subscribe, di
 
 // ---- 本文の選択の一時保存 ----
 // コード名を打ち始めるとブラウザの選択は消えるので、ドラッグし終えた時点の範囲を覚えておき、色を付けて見せる
-export interface Pending { spans: SelectionSpan[]; texts: string[]; text: string; interview_id: string; top: number; left: number; above: boolean }
+export interface Pending { spans: SelectionSpan[]; texts: string[]; text: string; interview_id: string; top: number; left: number; above: boolean; room: number }
 class PendingStore {
   state: Pending | null = null
   private listeners = new Set<() => void>()

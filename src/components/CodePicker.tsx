@@ -86,7 +86,7 @@ export function CodePicker() {
           }}
         />
       </label>
-      <div className="options" ref={list} role="listbox">
+      <div className="options" ref={list} role="listbox" style={{ maxHeight: p.room }}>
         {matches.map((c, i) => (
           <div key={c.id} role="option" aria-selected={i === active} className={'option' + (i === active ? ' active' : '')} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setActive(i)} onClick={(e) => apply(i, e.shiftKey)}>
             <span className="swatch" style={{ background: c.color }} />

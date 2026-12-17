@@ -143,8 +143,8 @@ button.icon.star-on { color: var(--star); opacity: 1; }
 .picker { position: absolute; z-index: 20; width: min(320px, calc(100% - 16px)); background: var(--paper); border: 1px solid var(--edge); border-top: 3px solid #f79f55; border-radius: 10px; box-shadow: 0 6px 24px var(--shadow); padding: 10px 10px 6px; font-size: 13px; user-select: none; }
 .picker .quote { color: var(--muted); font-size: 12px; margin-bottom: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker .field input { font-size: 14px; }
-.picker .options { max-height: 216px; overflow: auto; margin: 6px -4px 0; }
-.picker .option { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+.picker .options { max-height: 480px; overflow: auto; margin: 6px -4px 0; }
+.picker .option { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 7px; cursor: pointer; }
 .picker .option.active { background: var(--soft); color: var(--accent); }
 .picker .option .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .picker .option.create { color: var(--accent); }

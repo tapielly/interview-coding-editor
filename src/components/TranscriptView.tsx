@@ -52,12 +52,15 @@ export function TranscriptView() {
       const backward = sel.anchorNode && sel.focusNode ? sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING || (sel.anchorNode === sel.focusNode && sel.focusOffset < sel.anchorOffset) : false
       const edge = rects.length ? rects[backward ? 0 : rects.length - 1] : range.getBoundingClientRect()
       const width = Math.min(320, box.clientWidth - 16)
-      const above = frame.bottom - edge.bottom < 320 && edge.top - frame.top > 320
+      // 一覧をなるべく長く出す。下が足りなければ、広いほう（上か下）に出して、その空きに合わせる
+      const below = frame.bottom - edge.bottom - 16, over = edge.top - frame.top - 16
+      const above = below < 560 && over > below
+      const room = Math.max(120, Math.min(480, (above ? over : below) - 130))
       const top = (above ? edge.top - 8 : edge.bottom + 8) - frame.top + box.scrollTop
       const left = Math.max(8, Math.min((backward ? edge.left : edge.right) - frame.left - width / 2, box.clientWidth - width - 8))
       const all = new Map(store.doc.utterances.map((u) => [u.id, u.text]))
       const texts = spans.map((sp) => (all.get(sp.utterance_id) ?? '').slice(sp.span[0], sp.span[1]))
-      pending.set({ spans, texts, text: texts.join(' '), interview_id: store.ui.current_interview_id ?? '', top, left, above }, range)
+      pending.set({ spans, texts, text: texts.join(' '), interview_id: store.ui.current_interview_id ?? '', top, left, above, room }, range)
     }, 0)
   }
 

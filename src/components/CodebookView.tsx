@@ -42,6 +42,9 @@ export function MergeBox({ selected, onDone }: { selected: Set<string>; onDone: 
   )
 }
 
+// コードを付けた部分を、そのコード（グループ）の色で塗る
+export const hl = (color: string) => ({ background: `color-mix(in srgb, ${color} 38%, transparent)` })
+
 export function CodeDetail({ code }: { code: Code }) {
   const { doc } = useStore()
   const [draft, setDraft] = useState<Code>(code)
@@ -133,7 +136,7 @@ export function CodeDetail({ code }: { code: Code }) {
         {hits.map((h) => (
           <div key={h.tag.id} className="hit" onClick={() => store.setUi({ view: 'transcript', current_interview_id: h.u.interview_id, current_utterance_id: h.u.id, filter: 'full', search: '' })}>
             <div className="meta">{h.iv?.code} <CategoryBadge name={h.iv?.category} /> ・ {h.u.start_time} ・ {h.u.speaker}{h.tag.status === 'candidate' ? ' ・ 候補' : ''}{h.tag.note ? ' ・ note: ' + h.tag.note : ''}</div>
-            <div>{h.tag.group_id ? extractText(doc, h.tag).text : h.tag.span ? <>{h.u.text.slice(0, h.tag.span[0])}<b>{h.u.text.slice(h.tag.span[0], h.tag.span[1])}</b>{h.u.text.slice(h.tag.span[1])}</> : h.u.text}</div>
+            <div>{h.tag.group_id ? <span className="code-hl" style={hl(code.color)}>{extractText(doc, h.tag).text}</span> : h.tag.span ? <>{h.u.text.slice(0, h.tag.span[0])}<span className="code-hl" style={hl(code.color)}>{h.u.text.slice(h.tag.span[0], h.tag.span[1])}</span>{h.u.text.slice(h.tag.span[1])}</> : h.u.text}</div>
           </div>
         ))}
       </div>

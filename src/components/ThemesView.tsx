@@ -1,3 +1,4 @@
+import { hl } from './CodebookView'
 import { useState } from 'react'
 import { store, useStore } from '../store'
 import { byCategory, categoriesOf, Doc, ExtractRole, inkOn, MemoKind, Theme } from '../types'
@@ -162,7 +163,7 @@ function Passage({ item, context = 0 }: { item: Extract; context?: number; doc?:
     {rows.map(({ u: line, member, span }) => <div key={line.id} className={'utt-text ' + (line.role === '聞き手' ? 'ta-interviewer ' : '') +
       (!member ? 'ta-context' : context ? 'ta-focus' : '')}>
       {line.hidden && '〔非表示〕'}{many && <b>{line.speaker}　</b>}
-      {member && span ? <>{line.text.slice(0, span[0])}<mark>{line.text.slice(...span)}</mark>{line.text.slice(span[1])}</> : line.text}
+      {member && span ? <>{line.text.slice(0, span[0])}<mark style={hl(code.color)}>{line.text.slice(...span)}</mark>{line.text.slice(span[1])}</> : line.text}
     </div>)}
   </>
 }

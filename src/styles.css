@@ -319,3 +319,5 @@ body.dragging-code .group-zone { outline-color: var(--line); padding-bottom: 6px
 .col-resize { position: sticky; float: left; top: 0; left: 0; width: 7px; height: 100%; margin-right: -7px; cursor: col-resize; z-index: 6; }
 .col-resize:hover, .col-resize.on { background: linear-gradient(90deg, var(--accent) 0 2px, transparent 2px); }
 body.resizing { cursor: col-resize; user-select: none; }
+
+.code-hl { border-radius: 3px; padding: 1px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }

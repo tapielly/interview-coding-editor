@@ -46,7 +46,7 @@
 .ta-context { font-size: 13px; color: var(--fg-2); padding: 3px 8px; }
 .ta-focus { border-left: 3px solid var(--accent); padding: 4px 8px; background: var(--current); }
 .ta-interviewer { color: var(--interviewer); }
-.ta mark { color: inherit; background: var(--mark); font-weight: 600; border-radius: 3px; }
+.ta mark { color: inherit; background: var(--mark); padding: 1px 0; border-radius: 3px; }
 .ta summary { cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--bg-2); border-radius: 8px; }
 .ta-entry { display: flex; gap: 8px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--bg-3); }
 .ta-entry > :first-child.help { flex: none; font-variant-numeric: tabular-nums; }

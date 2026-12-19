@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { store, useStore } from '../store'
 import { categoriesOf } from '../types'
 
-export const ATTR_KEYS = ['所属', '参加回数', '発表有無', '同行者', '懇親会', '外伝']
+export const ATTR_KEYS = ['所属', '参加回数', '発表回数', '発表有無', '同行者', '外伝']
 
 // インタビューの属性（attrs）を編集するフォーム
 export function InterviewForm({ interview_id, onClose }: { interview_id: string; onClose: () => void }) {

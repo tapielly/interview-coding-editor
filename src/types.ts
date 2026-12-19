@@ -7,7 +7,7 @@ export interface Interview {
   code: string // A / K / N / F / Ku / Yo …
   name: string
   date: string
-  attrs: Record<string, string> // 所属・参加回数・発表有無・同行者・懇親会・外伝 など
+  attrs: Record<string, string> // 所属・参加回数・発表回数・発表有無・同行者・外伝 など
   source_file: string
   created_at: string
   source_mtime?: number // 取り込み元ファイルの更新時刻（フォルダ取り込みのとき）

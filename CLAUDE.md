@@ -28,7 +28,7 @@ sh scripts/deploy-local.sh
 - Node.js、Git、Python 3 を入れる。`npm install`。
 - `git config core.hooksPath .githooks`
 - `.local-deploy-path` を作り、このマシンでの配置先フォルダのパスを書く（利用者に聞く）。
-- Windows では、配置のスクリプトを Git Bash から動かす。Windows での動作（`起動.bat`、Chrome / Edge）は、まだ一度も確かめていない。
+- Windows では、配置のスクリプトを Git Bash から動かす。ツール自体は、利用者が Windows で `起動.bat` から何度も使っている。Windows でまだ試していないのは、ビルドと配置（`npm install`、`sh scripts/deploy-local.sh`）だけ。
 
 ## 確かめ方
 

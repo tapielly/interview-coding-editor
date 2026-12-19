@@ -67,7 +67,9 @@ export function SettingsView() {
       <div className="help" style={{ marginTop: 4 }}>{byCategory(doc, doc.interviews).map((g) => `${g.name || '区分なし'} ${g.items.length} 本`).join(' ・ ')}</div>
 
       <h2 style={{ marginTop: 28 }}>話者のマッピング</h2>
-      <div className="help" style={{ marginBottom: 6 }}>取り込み時に記憶した対応。変更すると既存の発話にも反映します。</div>
+      <div className="help" style={{ marginBottom: 6 }}>書き起こしファイルの話者名と、画面に出す名前の対応です。変更すると既存の発話にも反映します。</div>
+      <details>
+        <summary className="help" style={{ cursor: 'pointer' }}>対応表を開く（元の話者名が出ます）</summary>
       {Object.entries(doc.settings.speaker_map).map(([raw, m]) => (
         <div key={raw} className="speaker-row" style={{ maxWidth: 600 }}>
           <div>{raw || '（話者なし）'}</div>
@@ -78,6 +80,7 @@ export function SettingsView() {
           </select>
         </div>
       ))}
+      </details>
 
       <h2 style={{ marginTop: 28 }}>AI 補助（候補タグ）</h2>
       <div className="help" style={{ marginBottom: 6 }}>Claude API に未タグの発話とコードブックを渡し、候補を返させます。誤字チェック（書き起こし画面の右上）も同じキーを使います。候補は人が承認して初めて本タグになります。API キーはこのブラウザの IndexedDB にだけ保存され、JSON 書き出しには含めません。</div>

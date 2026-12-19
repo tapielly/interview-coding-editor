@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { store, useStore } from '../store'
 import { serverSync, TranscriptFile } from '../lib/serversync'
 import { parseTranscript } from '../lib/parse'
+import { isInterviewerName, nextParticipantCode, Settings } from '../types'
 
 // ファイル名から日付と名前を読む（例: 20260101_山田さんインタビュー.txt）
 export function metaFromFileName(name: string): { date: string; name: string; code: string } {
@@ -57,8 +58,17 @@ export function FolderImport({ onClose }: { onClose: () => void }) {
           const s = store.resyncInterview(iv.id, raws, t.mtime)
           lines.push(`${f.name}：更新（本文の変更 ${s.changed}・追加 ${s.added}・削除 ${s.removed}${s.kept ? `・タグ等があるため残した発話 ${s.kept}` : ''}）`)
         } else {
+          // 名前は画面に出さない：語り手は番号（P01 …）、聞き手は「聞き手」と表示する
           const meta = metaFromFileName(f.name)
-          store.addInterview({ code: meta.code, name: meta.name, date: meta.date, attrs: {}, source_file: f.name, source_mtime: t.mtime, audio_file: serverSync.audioFor(f.name) ?? undefined }, raws, {})
+          const code = nextParticipantCode(store.doc)
+          const map: Settings['speaker_map'] = {}
+          let narrators = 0
+          for (const raw of [...new Set(raws.map((r) => r.speaker))]) {
+            if (store.doc.settings.speaker_map[raw]) continue
+            if (isInterviewerName(raw, store.doc.settings.interviewer_pattern)) map[raw] = { name: '聞き手', role: '聞き手' }
+            else { narrators++; map[raw] = { name: narrators === 1 ? code : `${code}-${narrators}`, role: '語り手' } }
+          }
+          store.addInterview({ code, name: '', date: meta.date, attrs: {}, source_file: f.name, source_mtime: t.mtime, audio_file: serverSync.audioFor(f.name) ?? undefined }, raws, map)
           lines.push(`${f.name}：取り込み（${raws.length} 発話）`)
         }
       } catch (e) {

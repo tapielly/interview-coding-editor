@@ -44,8 +44,10 @@ export function InterviewForm({ interview_id, onClose }: { interview_id: string;
           </div>
           <label>この人の語りについて</label>
           <textarea value={caseNote} onChange={(e) => setCaseNote(e.target.value)} rows={5} placeholder="置かれた状況、語りの転換点、前後で食い違う発言、受けた印象など。テーマに切り分ける前の、その人全体の読み。" />
-          <label>元ファイル</label>
-          <div className="help">{iv.source_file}</div>
+          <details style={{ marginTop: 10 }}>
+            <summary className="help" style={{ cursor: 'pointer' }}>元ファイルの名前を見る（名前が入っていることがあります）</summary>
+            <div className="help">{iv.source_file}</div>
+          </details>
         </div>
         <div className="actions">
           <button className="danger" onClick={() => { if (confirm(`インタビュー ${iv.code} を削除しますか？発話とタグも消えます（Undo 可）`)) { store.deleteInterview(iv.id); onClose() } }}>削除</button>

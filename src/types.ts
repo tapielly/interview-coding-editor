@@ -294,3 +294,9 @@ export function byCategory<T extends { category?: string }>(doc: { settings: Set
   if (rest.length) out.push({ name: '', items: rest })
   return out.filter((g) => g.items.length > 0)
 }
+
+// 語り手の番号（P01, P02 …）。名前の代わりに画面と書き出しに出す
+export function nextParticipantCode(doc: Doc): string {
+  const used = doc.interviews.map((i) => /^P(\d+)$/.exec(i.code)).filter(Boolean).map((m) => Number(m![1]))
+  return 'P' + String(Math.max(0, ...used) + 1).padStart(2, '0')
+}
